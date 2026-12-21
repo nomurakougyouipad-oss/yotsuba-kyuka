@@ -294,7 +294,7 @@ function login(){
 }
 (function boot(){
   if(!K.hasConfig()){ $("loadText").textContent = "このアプリは、まだ準備中です。"; return; }
-  if(!K.init()){ $("loadText").textContent = "読みこめませんでした。電波を確かめて、開き直してください。"; return; }
+  if(!K.init("kanri")){ $("loadText").textContent = "読みこめませんでした。電波を確かめて、開き直してください。"; return; }
   let started = false;
   K.auth.onAuthStateChanged(u => {
     ADMIN = null; $("logout").hidden = true; $("who").textContent = "";

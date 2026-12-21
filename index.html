@@ -107,7 +107,10 @@ function useName(pid){
   loadText("たしかめています…");
   K.claimName(pid).then(r => {
     S.checking = false;
-    if(r.ok){ ME = pid; K.store("kyuka.me", pid); S.sel = []; S.hd = null; S.msg = ""; K.watchRec(render, pid); render(); }
+    if(r.ok){ ME = pid; K.store("kyuka.me", pid); S.sel = []; S.hd = null; S.msg = "";
+      /* 読むのを止められたら（事務所がこのスマホの登録をはずした時など）、1回だけたしかめ直す */
+      K.watchRec(() => { S.retried = false; render(); }, pid, () => { if(S.retried){ loadText("読みこめませんでした。開き直してください。"); return; } S.retried = true; useName(pid); });
+      render(); }
     else {
       K.store("kyuka.me", null); ME = null;
       const p = K.D.people[pid] || {};
@@ -190,11 +193,12 @@ function render(){
 
 /* ---------- 送る・取り消す（送れたふりをしない：送り終わるまで「送っています…」） ---------- */
 const NG_NET = "送れませんでした。電波を確かめて、もう一度ためしてください。";
+const NG_PERM = "送れませんでした。このアプリを一度とじて、開き直してください。";
 function run(job, okText){
   if(S.busy) return;
   if(!S.online){ say("電波がありません。つながってから送ってください。", true); render(); return; }
   S.busy = true; S.msg = ""; render();
-  job().then(r => { say(okText(r)); }, e => { say(e && e.code && e.message && !/PERMISSION|permission/.test(e.code + e.message) ? e.message : NG_NET, true); })
+  job().then(r => { say(okText(r)); }, e => { const perm = e && /PERMISSION|permission/.test(String(e.code) + String(e.message)); say(perm ? NG_PERM : (e && e.code && e.message ? e.message : NG_NET), true); })
        .then(() => { S.busy = false; render(); });
 }
 function doSend(){

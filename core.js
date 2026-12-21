@@ -61,10 +61,13 @@ const peopleList = (all) => Object.keys(D.people).map(id => Object.assign({id}, 
 /* ================== データベース ================== */
 let db = null, auth = null;
 function hasConfig(){ const c = window.KYUKA_CONFIG; return !!(c && c.firebase && c.firebase.apiKey && c.firebase.databaseURL); }
-function init(){
+/* name を付けると、別のつなぎ口になる。事務所の画面は "kanri" でつなぐ
+   （同じスマホ・パソコンでスマホの画面と事務所の画面を両方開いても、ログインがまざらないように） */
+function init(name){
   if(!hasConfig() || typeof firebase === "undefined") return false;
-  if(!firebase.apps.length) firebase.initializeApp(window.KYUKA_CONFIG.firebase);
-  db = firebase.database(); auth = firebase.auth();
+  const cfg = window.KYUKA_CONFIG.firebase;
+  const app = name ? firebase.initializeApp(cfg, name) : firebase.initializeApp(cfg);
+  db = app.database(); auth = app.auth();
   return true;
 }
 const TS = () => firebase.database.ServerValue.TIMESTAMP;
@@ -78,11 +81,13 @@ function watch(cb, who){
   else if(who) watchRec(cb, who);
 }
 let recRef = null;
-function watchRec(cb, pid){
+/* onDenied：読むのを止められた時（事務所がスマホの登録をはずした時など）に呼ぶ */
+function watchRec(cb, pid, onDenied){
   if(recRef) recRef.off();
   D.ready.rec = false;
   recRef = db.ref("rec/" + YEAR + "/" + pid);
-  recRef.on("value", s => { D.rec = {}; D.rec[pid] = s.val() || {}; D.ready.rec = true; cb(); });
+  recRef.on("value", s => { D.rec = {}; D.rec[pid] = s.val() || {}; D.ready.rec = true; cb(); },
+            () => { if(onDenied) onDenied(); });
 }
 function watchDevlock(cb){ db.ref("devlock").on("value", s => { D.devlock = s.val() || {}; D.ready.devlock = true; cb(); }); }
 function watchConnected(cb){ db.ref(".info/connected").on("value", s => cb(!!s.val())); }
@@ -148,16 +153,19 @@ function deviceId(){
 }
 function deviceOs(){ const u = navigator.userAgent || ""; return /iPhone|iPad|iPod/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : "PC"; }
 /* その名前を、このスマホで使ってよいか。まだだれも登録していなければ、このスマホを登録する。
+   スマホの見分けは、Firebase がこのスマホに付けた番号（uid）でする。守り（ルール）も同じ番号を見るので、
+   登録したスマホだけが、その人の記録を読んだり送ったりできる。
    返すもの：{ok:true} か {ok:false, os:登録してあるスマホの種類} */
+function myUid(){ return (auth && auth.currentUser && auth.currentUser.uid) || ""; }
 function claimName(pid){
-  const ref = db.ref("devlock/" + pid), me = deviceId();
-  const check = () => ref.once("value").then(s => { const v = s.val(); return v ? {ok: v.dev === me, os: v.os || ""} : null; });
-  return check().then(r => r || ref.set({dev:me, os:deviceOs(), at:TS()}).then(() => ({ok:true}), () => check().then(x => x || {ok:false, os:""})));
+  const ref = db.ref("devlock/" + pid), uid = myUid();
+  const check = () => ref.once("value").then(s => { const v = s.val(); return v ? {ok: !!uid && v.uid === uid, os: v.os || ""} : null; });
+  return check().then(r => r || ref.set({dev:deviceId(), uid, os:deviceOs(), at:TS()}).then(() => ({ok:true}), () => check().then(x => x || {ok:false, os:""})));
 }
 
 window.KY = { RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, fmt, esc, hd, today, stamp,
   isHol, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, restOn, workOn, peopleList, sumIn,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
-  store, deviceId, deviceOs, claimName, HOLIDAYS_BUILTIN,
+  store, deviceId, deviceOs, myUid, claimName, HOLIDAYS_BUILTIN,
   get db(){ return db; }, get auth(){ return auth; } };
 })();
