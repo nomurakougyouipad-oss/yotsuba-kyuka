@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221m">
+<link rel="stylesheet" href="style.css?v=20261221n">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261221m"></script>
-<script src="core.js?v=20261221m"></script>
+<script src="config.js?v=20261221n"></script>
+<script src="core.js?v=20261221n"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -107,6 +107,7 @@
   </div>
 </section>
 
+<p class="ver" id="ver"></p>
 </div>
 
 <script>
@@ -378,6 +379,7 @@ function login(){
 }
 (function boot(){
   if(!K.hasConfig()){ $("loadText").textContent = "このアプリは、まだ準備中です。"; return; }
+  if(K.APP_V) document.getElementById("ver").textContent = "版 " + K.APP_V;   /* 今どの版を見ているかを、一番下に小さく出す */
   K.checkUpdate();   /* 開いた時だけ、新しい版が出ていないか聞く（入力のとちゅうで読みこみ直さないように、開いた時だけ） */
   if(!K.init("kanri")){ $("loadText").textContent = "読みこめませんでした。電波を確かめて、開き直してください。"; return; }
   let started = false;

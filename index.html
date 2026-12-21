@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221m">
+<link rel="stylesheet" href="style.css?v=20261221n">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261221m"></script>
-<script src="core.js?v=20261221m"></script>
+<script src="config.js?v=20261221n"></script>
+<script src="core.js?v=20261221n"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -76,6 +76,7 @@
   <div><div class="lb" id="logTitle">記録</div><ul class="list" id="myList"></ul></div>
 </section>
 
+<p class="ver" id="ver"></p>
 </div>
 
 <script>
@@ -138,6 +139,7 @@ function showToday(){
 }
 showToday(); setInterval(showToday, 30000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden){ showToday(); K.checkUpdate(() => !S.sel.length && !S.hd && !S.busy && !S.ask); } });
+if(K.APP_V) document.getElementById("ver").textContent = "版 " + K.APP_V;   /* 今どの版を見ているかを、一番下に小さく出す */
 K.checkUpdate();   /* 開いた時に、新しい版が出ていないか聞く */
 
 /* ---------- いつもの画面 ---------- */

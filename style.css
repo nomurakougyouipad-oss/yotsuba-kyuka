@@ -164,3 +164,7 @@ body.app:not(.pc) .wrap,body.app:not(.pc) .wrap > *,body.app:not(.pc) .phone > *
 body.app .grid{grid-template-columns:repeat(7,minmax(0,1fr))}          /* カレンダーのマスが、中の字で広がらないように */
 body.app .names,body.app .seg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 body.app .names .nm,body.app .msg,body.app .hint,body.app .big .of{overflow-wrap:anywhere}
+
+/* 今どの版を見ているか（一番下に小さく）。直したものが出ているかを、目で確かめるため */
+.ver{margin:0;text-align:center;font-size:11px;color:var(--muted);opacity:.75;letter-spacing:.04em}
+.ver:empty{display:none}
