@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221j">
+<link rel="stylesheet" href="style.css?v=20261221k">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261221j"></script>
-<script src="core.js?v=20261221j"></script>
+<script src="config.js?v=20261221k"></script>
+<script src="core.js?v=20261221k"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -155,7 +155,7 @@ function render(){
 
   const st = K.startOf(ME), us = K.usedOf(ME), bk = K.backOf(ME), re = K.remainOf(ME), hn = K.holN(), TODAY = K.today(), Y = K.YEAR;
   $("remain").textContent = re == null ? "−" : fmt(re);
-  $("ofText").innerHTML = st == null ? "<span>" + Y + "年のポイントは、まだ入っていません。事務所に聞いてください。</span>"
+  $("ofText").innerHTML = st == null ? "<span class=\"free\">" + Y + "年のポイントは、まだ入っていません。</span><span class=\"free\">事務所に聞いてください。</span>"
     : "<span>はじめ " + fmt(st) + "</span><span>− 祝日 " + hn + "</span>" + (bk ? "<span>＋ 祝日に出た " + fmt(bk) + "</span>" : "") + "<span>− 使った " + fmt(us) + "</span>";
   $("bar").firstElementChild.style.width = (st ? Math.max(0, Math.min(100, re / st * 100)) : 0) + "%";
   $("bar").setAttribute("aria-label", re == null ? "ポイントはまだ入っていません" : "のこり " + fmt(re) + " ポイント");
