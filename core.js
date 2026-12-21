@@ -157,15 +157,21 @@ function deviceOs(){ const u = navigator.userAgent || ""; return /iPhone|iPad|iP
    登録したスマホだけが、その人の記録を読んだり送ったりできる。
    返すもの：{ok:true} か {ok:false, os:登録してあるスマホの種類} */
 function myUid(){ return (auth && auth.currentUser && auth.currentUser.uid) || ""; }
+/* その名前の登録のようす。{ok:true}＝このスマホの登録／{ok:false, free:true}＝だれも登録していない／{ok:false, os}＝ほかのスマホの登録 */
+function checkName(pid){
+  const uid = myUid();
+  return db.ref("devlock/" + pid).once("value").then(s => { const v = s.val(); return v ? {ok: !!uid && v.uid === uid, os: v.os || ""} : {ok:false, free:true}; });
+}
+/* 名前をえらんで「はい」を押した時だけ呼ぶ。だれも登録していなければ、このスマホを登録する */
 function claimName(pid){
   const ref = db.ref("devlock/" + pid), uid = myUid();
-  const check = () => ref.once("value").then(s => { const v = s.val(); return v ? {ok: !!uid && v.uid === uid, os: v.os || ""} : null; });
-  return check().then(r => r || ref.set({dev:deviceId(), uid, os:deviceOs(), at:TS()}).then(() => ({ok:true}), () => check().then(x => x || {ok:false, os:""})));
+  return checkName(pid).then(r => !r.free ? r :
+    ref.set({dev:deviceId(), uid, os:deviceOs(), at:TS()}).then(() => ({ok:true}), () => checkName(pid).then(x => x.free ? {ok:false, os:""} : x)));
 }
 
 window.KY = { RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, fmt, esc, hd, today, stamp,
   isHol, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, restOn, workOn, peopleList, sumIn,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
-  store, deviceId, deviceOs, myUid, claimName, HOLIDAYS_BUILTIN,
+  store, deviceId, deviceOs, myUid, checkName, claimName, HOLIDAYS_BUILTIN,
   get db(){ return db; }, get auth(){ return auth; } };
 })();

@@ -130,7 +130,7 @@ function render(){
   /* 一覧 */
   $("listBody").innerHTML = P.length ? P.map(p => { const st = K.startOf(p.id), bk = K.backOf(p.id);
     return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>−' + hn + '</td><td>' + (bk ? "＋" + fmt(bk) : "0") +
-      '</td><td>−' + fmt(K.usedOf(p.id)) + '</td><td class="b">' + (st == null ? "−" : fmt(K.remainOf(p.id))) + '</td><td>' + fmt(K.usedOf(p.id, tm)) +
+      '</td><td>' + (K.usedOf(p.id) ? "−" + fmt(K.usedOf(p.id)) : "0") + '</td><td class="b">' + (st == null ? "−" : fmt(K.remainOf(p.id))) + '</td><td>' + fmt(K.usedOf(p.id, tm)) +
       '</td><td><button type="button" class="sm" data-rec="' + esc(p.id) + '">記録を見る</button></td></tr>'; }).join("")
     : '<tr><td colspan="8" class="z">まだ、メンバーが入っていません。「メンバー」で人を足してください。</td></tr>';
   $("listNote").textContent = "のこり ＝ はじめ − 祝日 ＋ 祝日に出た − 使った。" + Y + "年の祝日は " + hn + " です。「今月」は " + (tm + 1) + "月です。これから休む日の分も、送った時にへらして数えています。";
@@ -228,7 +228,7 @@ function toExcel(){
   if(typeof XLSX === "undefined"){ say("Excelの部品が読みこめませんでした。電波を確かめて、開き直してください。", true); render(); return; }
   const P = K.peopleList(), hn = K.holN(), M12 = Array.from({length:12}, (_, i) => i), wb = XLSX.utils.book_new();
   const add = (name, aoa) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name);
-  add("一覧", [["名前","はじめ","祝日","祝日に出た","使った","のこり"]].concat(P.map(p => [p.name, K.startOf(p.id), -hn, K.backOf(p.id), -K.usedOf(p.id), K.remainOf(p.id)])));
+  add("一覧", [["名前","はじめ","祝日","祝日に出た","使った","のこり"]].concat(P.map(p => [p.name, K.startOf(p.id), -hn, K.backOf(p.id), 0 - K.usedOf(p.id) || 0, K.remainOf(p.id)])));
   add("月ごとの集計", [["名前"].concat(M12.map(i => (i + 1) + "月"), ["合計"])].concat(P.map(p => [p.name].concat(M12.map(i => K.usedOf(p.id, i)), [K.usedOf(p.id)])), [["祝日（全員）"].concat(M12.map(i => K.holIn(i)), [hn])]));
   M12.forEach(i => { const days = daysOf(i);
     add((i + 1) + "月の日ごと", [["名前"].concat(days.map(ds => K.dt(ds).getDate() + K.WD[K.dt(ds).getDay()]), ["計"])].concat(P.map(p => [p.name].concat(days.map(ds => cellOf(p.id, ds).t), [K.usedOf(p.id, i)])))); });

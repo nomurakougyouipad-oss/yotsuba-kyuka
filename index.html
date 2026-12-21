@@ -36,6 +36,7 @@
     <div class="lb">はじめに、じぶんの名前をえらびます</div>
     <p class="hint">えらんだ名前は、このスマホが覚えます。1人の名前は、1台のスマホだけで使えます。</p>
   </div>
+  <p class="msg" id="nameNote" hidden></p>
   <div class="names" id="nameList"></div>
   <div class="pick" id="nameAsk" hidden></div>
 </section>
@@ -94,6 +95,7 @@ function renderNames(){
   const list = K.peopleList();
   $("nameList").innerHTML = list.length ? list.map(p => '<button type="button" class="nm" data-pid="' + esc(p.id) + '">' + esc(p.name) + '</button>').join("")
     : '<p class="hint">まだ、名前が入っていません。事務所に聞いてください。</p>';
+  $("nameNote").hidden = !S.note; $("nameNote").textContent = S.note || "";
   const a = S.ask && K.D.people[S.ask];
   $("nameAsk").hidden = !a;
   if(a) $("nameAsk").innerHTML = '<div class="days">' + esc(a.name) + ' さんで、はじめますか？</div>' +
@@ -102,18 +104,25 @@ function renderNames(){
     '<button type="button" class="sm" id="askNo" style="min-height:48px">えらび直す</button>';
   document.querySelectorAll("#nameList .nm").forEach(b => b.setAttribute("aria-pressed", b.dataset.pid === S.ask));
 }
-function useName(pid){
+/* pick が true ＝ 名前をえらんで「はい」を押した時（だれも登録していなければ、このスマホを登録する）。
+   pick が false ＝ 覚えている名前をたしかめるだけ（登録がはずれていたら、勝手に登録し直さず、名前をえらぶ画面に戻る） */
+function useName(pid, pick){
   S.checking = true;
   loadText("たしかめています…");
-  K.claimName(pid).then(r => {
+  (pick ? K.claimName(pid) : K.checkName(pid)).then(r => {
     S.checking = false;
-    if(r.ok){ ME = pid; K.store("kyuka.me", pid); S.sel = []; S.hd = null; S.msg = "";
-      /* 読むのを止められたら（事務所がこのスマホの登録をはずした時など）、1回だけたしかめ直す */
-      K.watchRec(() => { S.retried = false; render(); }, pid, () => { if(S.retried){ loadText("読みこめませんでした。開き直してください。"); return; } S.retried = true; useName(pid); });
+    const p = K.D.people[pid] || {};
+    if(r.ok){ ME = pid; K.store("kyuka.me", pid); S.sel = []; S.hd = null; S.msg = ""; S.note = ""; $("nameNote").hidden = true;
+      /* 読むのを止められたら（事務所がこのスマホの登録をはずした時など）、登録のようすをたしかめ直す */
+      K.watchRec(() => { S.retried = false; render(); }, pid, () => { if(S.retried){ loadText("読みこめませんでした。開き直してください。"); return; } S.retried = true; useName(pid, false); });
       render(); }
+    else if(r.free){
+      K.store("kyuka.me", null); ME = null; S.ask = null;
+      S.note = (p.name || "この名前") + " さんのスマホの登録が、はずれています。もう一度、じぶんの名前をえらんでください。";
+      render();
+    }
     else {
       K.store("kyuka.me", null); ME = null;
-      const p = K.D.people[pid] || {};
       $("stopText").textContent = (p.name || "この名前") + " さんの休みポイントは、いつものスマホ" + (r.os ? "（" + r.os + "）" : "") + "から開いてください。";
       show("scStop");
     }
@@ -205,7 +214,7 @@ function doSend(){
   const sel = S.sel.slice().sort(), amt = S.amt;
   if(!sel.length) return;
   run(() => K.sendRest(ME, sel, amt, meName(), K.deviceId()).then(r => { S.sel = []; S.amt = 1; return r; }),
-      r => sel.length + "日ぶんの休みを送りました。" + fmt(r.pts) + "ポイントへって、のこり " + fmt(r.remain) + " ポイントです。");
+      r => (amt === 1 ? sel.length + "日ぶんの休みを送りました。" : "半日の休みを " + sel.length + "日ぶん送りました。") + fmt(r.pts) + "ポイントへって、のこり " + fmt(r.remain) + " ポイントです。");
 }
 function doWork(amt){
   const d = S.hd; if(!d) return;
@@ -226,7 +235,7 @@ document.addEventListener("click", e => {
   const d = t.dataset;
   if(d.pid){ S.ask = d.pid; renderNames(); $("nameAsk").scrollIntoView({block:"nearest"}); return; }
   if(t.id === "askNo"){ S.ask = null; renderNames(); return; }
-  if(t.id === "askYes"){ const pid = S.ask; S.ask = null; if(pid) useName(pid); return; }
+  if(t.id === "askYes"){ const pid = S.ask; S.ask = null; S.note = ""; if(pid) useName(pid, true); return; }
   if(t.id === "rePick"){ S.ask = null; renderNames(); show("scName"); return; }
   if(d.nav){ S.m = Math.min(11, Math.max(0, S.m + Number(d.nav))); }
   else if(d.d){
@@ -254,7 +263,10 @@ document.addEventListener("click", e => {
 (function boot(){
   if(!K.hasConfig()){ loadText("このアプリは、まだ準備中です。"); return; }
   if(!K.init()){ loadText("読みこめませんでした。電波を確かめて、開き直してください。"); return; }
-  K.watchConnected(on => { S.online = on; render(); });
+  /* 開いてすぐは、まだつながっていないのがふつう。はじめの4秒は「電波がありません」を出さない */
+  let conn = false, warm = false;
+  setTimeout(() => { warm = true; S.online = conn; render(); }, 4000);
+  K.watchConnected(on => { conn = on; S.online = on || !warm; render(); });
   K.auth.onAuthStateChanged(u => {
     if(!u){ K.auth.signInAnonymously().catch(() => loadText("読みこめませんでした。電波を確かめて、開き直してください。")); return; }
     if(boot.done) return; boot.done = true;
@@ -263,7 +275,7 @@ document.addEventListener("click", e => {
       /* 名簿が読めたら、覚えている名前を1回だけたしかめる（このスマホで使ってよいか） */
       if(saved && !boot.checked && K.D.ready.people){
         boot.checked = true;
-        if(K.D.people[saved] && K.D.people[saved].active !== false){ useName(saved); return; }
+        if(K.D.people[saved] && K.D.people[saved].active !== false){ useName(saved, false); return; }
         K.store("kyuka.me", null);
       }
       if(saved && !boot.checked) return;
