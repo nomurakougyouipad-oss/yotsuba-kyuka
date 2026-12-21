@@ -146,3 +146,14 @@ button:disabled{opacity:.5;cursor:default}
 .bulk summary{cursor:pointer;font-weight:700;font-size:15px;padding:4px 0}
 .bulk textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.5;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);resize:vertical;tab-size:8}
 .h3 .cnt{font-size:14px;font-weight:700;color:var(--muted);margin-left:6px}
+/* 事務所：上のボタン（一覧・月ごとの集計…）と、表の見出しを、下に送っても上に残す */
+.office .tabs{position:sticky;top:0;z-index:6;background:var(--card);margin:-14px -16px -6px;padding:14px 16px 10px;border-radius:14px 14px 0 0}
+@media (min-width:760px){
+  body.pc .tw.stick:not(.wide){overflow:visible}
+  body.pc .tw.stick:not(.wide) thead th{position:sticky;top:var(--tabs-h,70px);z-index:5;background:var(--card);box-shadow:inset 0 -2px 0 var(--line)}
+}
+/* 月ごとの集計は列が多いので、画面が広い時だけ見出しを止める（せまい時は、今までどおり横に送れる） */
+@media (min-width:1000px){
+  body.pc .tw.stick.wide{overflow:visible}
+  body.pc .tw.stick.wide thead th{position:sticky;top:var(--tabs-h,70px);z-index:5;background:var(--card);box-shadow:inset 0 -2px 0 var(--line)}
+}

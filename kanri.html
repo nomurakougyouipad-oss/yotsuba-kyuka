@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221g">
+<link rel="stylesheet" href="style.css?v=20261221h">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261221g"></script>
-<script src="core.js?v=20261221g"></script>
+<script src="config.js?v=20261221h"></script>
+<script src="core.js?v=20261221h"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -51,13 +51,13 @@
   <div class="ask" id="ask" hidden></div>
 
   <div id="pList">
-    <div class="tw"><table><thead><tr><th>名前</th><th>はじめ</th><th>祝日</th><th>祝日に出た</th><th>使った</th><th>のこり</th><th>今月使った</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
+    <div class="tw stick"><table><thead><tr><th>名前</th><th>はじめ</th><th>祝日</th><th>祝日に出た</th><th>使った</th><th>のこり</th><th>今月使った</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
     <p class="hint" id="listNote"></p>
   </div>
 
   <div id="pMonth" hidden>
     <p class="hint">月ごとに、送って使ったポイントを足した表です。いちばん下の行は、祝日の数です。月の数字を押すと、下にその月の日ごとの表が出ます。</p>
-    <div class="tw"><table><thead id="mHead"></thead><tbody id="mBody"></tbody></table></div>
+    <div class="tw stick wide"><table><thead id="mHead"></thead><tbody id="mBody"></tbody></table></div>
     <p class="h3" id="gTitle" style="margin-top:14px"></p>
     <div class="tw"><table class="dg"><thead id="gHead"></thead><tbody id="gBody"></tbody></table></div>
     <p class="hint">「休」＝1日、「半」＝半日、「祝」＝祝日（はじめから引いてある分）、「出」＝祝日に仕事に出た日。日報の出面表とならべて、1日ずつくらべられます。</p>
@@ -70,7 +70,7 @@
       <button type="button" class="sm" id="xls">Excelに出す</button>
     </div>
     <p class="hint" id="logCount" style="margin-top:8px"></p>
-    <div class="tw"><table class="lt"><thead><tr><th>日付</th><th>名前</th><th>内容</th><th>ポイント</th><th>送った日と時間</th><th>今のようす</th><th></th></tr></thead><tbody id="logBody"></tbody></table></div>
+    <div class="tw stick"><table class="lt"><thead><tr><th>日付</th><th>名前</th><th>内容</th><th>ポイント</th><th>送った日と時間</th><th>今のようす</th><th></th></tr></thead><tbody id="logBody"></tbody></table></div>
   </div>
 
   <div id="pMember" hidden>
@@ -91,7 +91,7 @@
     </details>
     <p class="h3" style="margin-top:14px">メンバー <span class="cnt" id="memCount"></span></p>
     <p class="hint">やめた人は「隠す（退社）」を押します。スマホの名前の一覧と、事務所の一覧から外れます。記録は消えません。「戻す」で元に戻せます。</p>
-    <div class="tw"><table class="lt"><thead><tr><th>名前</th><th>はじめ</th><th>有給</th><th>スマホ</th><th></th></tr></thead><tbody id="memBody"></tbody></table></div>
+    <div class="tw stick"><table class="lt"><thead><tr><th>名前</th><th>はじめ</th><th>有給</th><th>スマホ</th><th></th></tr></thead><tbody id="memBody"></tbody></table></div>
   </div>
 
   <div id="pHol" hidden>
@@ -361,6 +361,11 @@ document.addEventListener("submit", e => {
     holWrite(next, "祝日を足しました：" + ds + " " + name, "祝日を足しました。").then(ok => { if(ok) $("holForm").reset(); });
   }
 });
+
+/* ================== 上のボタンと表の見出しを、スクロールしても上に残す ================== */
+function setTabsH(){ const t = document.querySelector(".tabs"); if(t && t.offsetHeight) document.documentElement.style.setProperty("--tabs-h", t.offsetHeight + "px"); }
+window.addEventListener("resize", setTabsH);
+if(typeof ResizeObserver !== "undefined"){ const t = document.querySelector(".tabs"); if(t) new ResizeObserver(setTabsH).observe(t); }
 
 /* ================== ログイン ================== */
 function login(){
