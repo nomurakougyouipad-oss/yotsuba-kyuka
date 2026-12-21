@@ -141,3 +141,8 @@ button:disabled{opacity:.5;cursor:default}
 .todayline{margin:-6px 0 0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .todayline b{font-size:32px;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .todayline span{font-size:15px;font-weight:700;color:var(--muted)}
+/* 事務所：まとめて入れる */
+.bulk{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--paper)}
+.bulk summary{cursor:pointer;font-weight:700;font-size:15px;padding:4px 0}
+.bulk textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.5;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);resize:vertical;tab-size:8}
+.h3 .cnt{font-size:14px;font-weight:700;color:var(--muted);margin-left:6px}

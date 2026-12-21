@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221f">
+<link rel="stylesheet" href="style.css?v=20261221g">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261221f"></script>
-<script src="core.js?v=20261221f"></script>
+<script src="config.js?v=20261221g"></script>
+<script src="core.js?v=20261221g"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -74,15 +74,23 @@
   </div>
 
   <div id="pMember" hidden>
-    <p class="h3">人を足す</p>
+    <p class="h3">人を足す（入社した人）</p>
     <form id="addForm" class="form3">
       <div><label class="lb" for="aName">名前</label><input type="text" id="aName" required></div>
-      <div><label class="lb" for="aStart"><span class="yy"></span>年のはじめのポイント</label><input type="number" id="aStart" step="0.5" min="0" inputmode="decimal" required></div>
+      <div><label class="lb" for="aStart"><span class="yy"></span>年のはじめのポイント（あとでもよい）</label><input type="number" id="aStart" step="0.5" min="0" inputmode="decimal"></div>
       <div><label class="lb" for="aYk">そのうち有給の日数（入れなくてもよい）</label><input type="number" id="aYk" step="0.5" min="0" inputmode="decimal"></div>
       <button type="submit" class="go">足す</button>
     </form>
-    <p class="hint">はじめのポイント ＝ 会社の休み58 ＋ その人の有給の日数（例：58 ＋ 15 ＝ 73）。祝日の分は、アプリが自動で引きます。</p>
-    <p class="h3" style="margin-top:14px">メンバー</p>
+    <p class="hint">はじめのポイント ＝ 会社の休み58 ＋ その人の有給の日数（例：58 ＋ 15 ＝ 73）。祝日の分は、アプリが自動で引きます。ポイントを入れるまで、その人は休みを送れません。</p>
+    <details class="bulk" id="bulkBox">
+      <summary>まとめて入れる（Excel の表から、はりつける）</summary>
+      <p class="hint">1行に1人です。「名前」だけでも、「名前・はじめのポイント・有給の日数」でも入ります。Excel の表をコピーして、下にはりつけてください。もういる名前は、ポイントだけ直します（名前は足しません）。</p>
+      <textarea id="bulkText" rows="7" aria-label="まとめて入れる名前とポイント" placeholder="山田&#9;73&#9;15&#10;田中&#9;78&#10;佐藤"></textarea>
+      <div class="acts" style="justify-content:flex-start;margin-top:8px"><button type="button" class="sm pri" id="bulkCheck">たしかめる</button></div>
+      <div id="bulkOut" hidden></div>
+    </details>
+    <p class="h3" style="margin-top:14px">メンバー <span class="cnt" id="memCount"></span></p>
+    <p class="hint">やめた人は「隠す（退社）」を押します。スマホの名前の一覧と、事務所の一覧から外れます。記録は消えません。「戻す」で元に戻せます。</p>
     <div class="tw"><table class="lt"><thead><tr><th>名前</th><th>はじめ</th><th>有給</th><th>スマホ</th><th></th></tr></thead><tbody id="memBody"></tbody></table></div>
   </div>
 
@@ -103,7 +111,7 @@
 "use strict";
 const K = window.KY, $ = id => document.getElementById(id);
 const fmt = K.fmt, dl = K.dl, esc = K.esc, hd = K.hd, Y = K.YEAR;
-const S = { tab:"list", gm:(new Date().getFullYear() === Y ? new Date().getMonth() : 0), fWho:"", fMonth:0, msg:"", ng:false, edit:null, ask:null, busy:false };
+const S = { bulk:null, tab:"list", gm:(new Date().getFullYear() === Y ? new Date().getMonth() : 0), fWho:"", fMonth:0, msg:"", ng:false, edit:null, ask:null, busy:false };
 let ADMIN = null;   /* ログインしている事務所の人（メール） */
 const SCREENS = ["scLoad","scLogin","scMain"];
 function show(id){ SCREENS.forEach(x => { $(x).hidden = x !== id; }); }
@@ -163,16 +171,19 @@ function render(){
     : '<tr><td colspan="7" class="z">この条件の記録はありません。</td></tr>';
 
   /* メンバー */
-  $("memBody").innerHTML = PA.length ? PA.map(p => { const st = K.startOf(p.id), yk = p.yk && p.yk[Y], lock = K.D.devlock[p.id], off = p.active === false;
+  const PM = PA.filter(p => p.active !== false).concat(PA.filter(p => p.active === false)), nOff = PA.filter(p => p.active === false).length;
+  $("memCount").textContent = PA.length ? (PA.length - nOff) + "名" + (nOff ? "（隠し " + nOff + "）" : "") : "";
+  renderBulk();
+  $("memBody").innerHTML = PM.length ? PM.map(p => { const st = K.startOf(p.id), yk = p.yk && p.yk[Y], lock = K.D.devlock[p.id], off = p.active === false;
     if(S.edit === p.id) return '<tr><td><input type="text" id="eName" value="' + esc(p.name) + '" aria-label="名前"></td>' +
       '<td><input type="number" id="eStart" step="0.5" min="0" value="' + (st == null ? "" : st) + '" aria-label="はじめのポイント"></td>' +
       '<td><input type="number" id="eYk" step="0.5" min="0" value="' + (typeof yk === "number" ? yk : "") + '" aria-label="有給の日数"></td><td></td>' +
       '<td><div class="acts"><button type="button" class="sm pri" id="eSave">保存</button><button type="button" class="sm" id="eStop">やめる</button></div></td></tr>';
-    return '<tr' + (off ? ' class="x"' : "") + '><td><b>' + esc(p.name) + '</b>' + (off ? ' <span class="tag">使っていない</span>' : "") + '</td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>' + (typeof yk === "number" ? fmt(yk) : "−") +
+    return '<tr' + (off ? ' class="x"' : "") + '><td><b>' + esc(p.name) + '</b>' + (off ? ' <span class="tag">隠し中</span>' : "") + '</td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>' + (typeof yk === "number" ? fmt(yk) : "−") +
       '</td><td>' + (lock ? esc(lock.os || "スマホ") + "（" + K.stamp(lock.at).split(" ")[0] + "〜）" : "まだ") + '</td><td><div class="acts">' +
       '<button type="button" class="sm" data-edit="' + esc(p.id) + '">直す</button>' +
       (lock ? '<button type="button" class="sm" data-unlock="' + esc(p.id) + '">スマホの登録をはずす</button>' : "") +
-      '<button type="button" class="sm" data-active="' + esc(p.id) + '">' + (off ? "また使う" : "使わなくする") + '</button></div></td></tr>'; }).join("")
+      '<button type="button" class="sm" data-active="' + esc(p.id) + '">' + (off ? "戻す" : "隠す（退社）") + '</button></div></td></tr>'; }).join("")
     : '<tr><td colspan="5" class="z">まだ、だれも入っていません。</td></tr>';
 
   /* 祝日 */
@@ -205,20 +216,72 @@ function done(p, okText){
 }
 function addPerson(){
   const name = $("aName").value.trim(), st = num($("aStart").value), yk = num($("aYk").value);
-  if(!name || st == null){ say("名前と、はじめのポイントを入れてください。", true); render(); return; }
-  if(K.peopleList(true).some(p => p.name === name)){ say("同じ名前の人が、もういます。", true); render(); return; }
-  const v = {name, active:true, sort:Date.now(), start:{}}; v.start[Y] = st; if(yk != null){ v.yk = {}; v.yk[Y] = yk; }
-  done(K.db.ref("people").push(v).then(() => logIt(name + " さんを足しました（" + Y + "年のはじめ " + fmt(st) + "）")), name + " さんを足しました。")
+  if(!name){ say("名前を入れてください。", true); render(); return; }
+  if(K.peopleList(true).some(p => p.name === name)){ say("同じ名前の人が、もういます。（隠している人なら「戻す」を押してください）", true); render(); return; }
+  const v = {name, active:true, sort:Date.now()}; if(st != null){ v.start = {}; v.start[Y] = st; } if(yk != null){ v.yk = {}; v.yk[Y] = yk; }
+  done(K.db.ref("people").push(v).then(() => logIt(name + " さんを足しました（" + Y + "年のはじめ " + (st == null ? "未入力" : fmt(st)) + "）")), name + " さんを足しました。" + (st == null ? "はじめのポイントは、あとで「直す」から入れてください。" : ""))
     .then(ok => { if(ok) $("addForm").reset(); });
 }
 function savePerson(pid){
   const p = K.D.people[pid]; if(!p) return;
   const name = $("eName").value.trim(), st = num($("eStart").value), yk = num($("eYk").value), old = K.startOf(pid);
-  if(!name || st == null){ say("名前と、はじめのポイントを入れてください。", true); render(); return; }
+  if(!name){ say("名前を入れてください。", true); render(); return; }
+  if(K.peopleList(true).some(x => x.id !== pid && x.name === name)){ say("同じ名前の人が、もういます。", true); render(); return; }
   const up = {}; up["people/" + pid + "/name"] = name; up["people/" + pid + "/start/" + Y] = st; up["people/" + pid + "/yk/" + Y] = yk;
   S.edit = null;
-  done(K.db.ref().update(up).then(() => logIt(p.name + " さんを直しました（名前 " + name + "、" + Y + "年のはじめ " + (old == null ? "未入力" : fmt(old)) + " → " + fmt(st) + "）")), name + " さんを直しました。");
+  done(K.db.ref().update(up).then(() => logIt(p.name + " さんを直しました（名前 " + name + "、" + Y + "年のはじめ " + (old == null ? "未入力" : fmt(old)) + " → " + (st == null ? "未入力" : fmt(st)) + "）")), name + " さんを直しました。");
 }
+
+/* ================== まとめて入れる（Excel の表から、はりつける） ================== */
+/* 1行に1人。「名前」だけ、または「名前・はじめ・有給」。区切りはタブ・カンマ・空白。全角の数字も読む */
+function parseBulk(text){
+  const rows = [], bad = [], seen = {};
+  const n = x => { if(x == null || x === "") return null;
+    const v = Number(String(x).replace(/[０-９．]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))); return isFinite(v) && v >= 0 ? v : NaN; };
+  String(text || "").split(/\r?\n/).forEach((line, i) => {
+    if(!line.trim()) return;
+    let c = line.split(/\t|,|，|、/).map(x => x.trim());
+    if(c.length === 1){ const m = /^(.+?)[ 　]+([0-9０-９.．]+)(?:[ 　]+([0-9０-９.．]+))?$/.exec(c[0]); if(m) c = [m[1].trim(), m[2], m[3] || ""]; }
+    const name = c[0]; if(!name || name === "名前" || name === "氏名") return;
+    const st = n(c[1]), yk = n(c[2]);
+    if(seen[name]){ bad.push({line:i + 1, text:line.trim(), why:"同じ名前が2回あります"}); return; }
+    if(Number.isNaN(st) || Number.isNaN(yk)){ bad.push({line:i + 1, text:line.trim(), why:"数字が読めません"}); return; }
+    seen[name] = 1; rows.push({name, st, yk});
+  });
+  return {rows, bad};
+}
+function bulkPlan(){
+  const r = parseBulk($("bulkText").value), all = K.peopleList(true), add = [], fix = []; let same = 0;
+  r.rows.forEach(x => { const p = all.find(q => q.name === x.name);
+    if(!p){ add.push(x); return; }
+    const st0 = K.startOf(p.id), yk0 = p.yk && typeof p.yk[Y] === "number" ? p.yk[Y] : null;
+    if((x.st != null && x.st !== st0) || (x.yk != null && x.yk !== yk0)) fix.push(Object.assign({pid:p.id, st0}, x)); else same++; });
+  return {add, fix, same, bad:r.bad, n:r.rows.length};
+}
+function renderBulk(){
+  const b = S.bulk, o = $("bulkOut"); o.hidden = !b; if(!b) return;
+  const names = a => a.slice(0, 8).map(x => esc(x.name)).join("、") + (a.length > 8 ? " ほか" + (a.length - 8) + "人" : "");
+  o.innerHTML = '<div class="pick" style="margin-top:10px"><div class="days">この内容で、よいですか？</div>' +
+    '<p class="hint" style="margin:0">足す：<b>' + b.add.length + '人</b>' + (b.add.length ? "（" + names(b.add) + "）" : "") + '</p>' +
+    '<p class="hint" style="margin:0">ポイントを直す：<b>' + b.fix.length + '人</b>' + (b.fix.length ? "（" + names(b.fix) + "）" : "") + '</p>' +
+    '<p class="hint" style="margin:0">変わらない：' + b.same + '人</p>' +
+    (b.bad.length ? '<p class="msg ng" style="margin-top:6px">読めない行が ' + b.bad.length + ' あります。この行は入りません：' + b.bad.slice(0, 5).map(x => x.line + "行目「" + esc(x.text) + "」（" + x.why + "）").join("、") + (b.bad.length > 5 ? " ほか" : "") + '</p>' : "") +
+    '<div class="acts" style="justify-content:flex-start;margin-top:8px">' + (b.add.length + b.fix.length ? '<button type="button" class="sm pri" id="bulkGo"' + (S.busy ? " disabled" : "") + '>この内容で入れる</button>' : "") +
+    '<button type="button" class="sm" id="bulkStop">やめる</button></div></div>';
+}
+function bulkGo(){
+  const b = bulkPlan(); if(!(b.add.length + b.fix.length)){ S.bulk = b; render(); return; }
+  const up = {}, t0 = Date.now();
+  b.add.forEach((r, i) => { const v = {name:r.name, active:true, sort:t0 + i};
+    if(r.st != null){ v.start = {}; v.start[Y] = r.st; } if(r.yk != null){ v.yk = {}; v.yk[Y] = r.yk; }
+    up["people/" + K.db.ref("people").push().key] = v; });
+  b.fix.forEach(r => { if(r.st != null) up["people/" + r.pid + "/start/" + Y] = r.st; if(r.yk != null) up["people/" + r.pid + "/yk/" + Y] = r.yk; });
+  S.bulk = null;
+  done(K.db.ref().update(up).then(() => logIt("まとめて入れました（足す " + b.add.length + "人、ポイントを直す " + b.fix.length + "人）")),
+       "まとめて入れました。足した人 " + b.add.length + "人、ポイントを直した人 " + b.fix.length + "人です。")
+    .then(ok => { if(ok) $("bulkText").value = ""; });
+}
+
 function holWrite(next, what, okText){
   return done(K.db.ref("holidays/" + Y).set(next).then(() => logIt(what)), okText);
 }
@@ -259,6 +322,9 @@ document.addEventListener("click", e => {
   else if(d.gm){ S.gm = Number(d.gm); }
   else if(d.rec){ S.fWho = d.rec; S.fMonth = 0; S.tab = "log"; S.msg = ""; }
   else if(t.id === "xls"){ toExcel(); return; }
+  else if(t.id === "bulkCheck"){ S.bulk = bulkPlan(); S.msg = ""; if(!S.bulk.n && !S.bulk.bad.length){ S.bulk = null; say("名前を、1行に1人ずつ入れてください。", true); } }
+  else if(t.id === "bulkStop"){ S.bulk = null; }
+  else if(t.id === "bulkGo"){ bulkGo(); return; }
   else if(d.cancel){ const [pid, rid] = d.cancel.split("|"), r = K.recsOf(pid).find(x => x.id === rid); if(!r) return;
     S.ask = {title:"この記録を取り消します", text:nameOf(pid) + " さんの " + dl(r.d) + "（" + (r.k === "work" ? "祝日に出た" : "休み") + " " + hd(r.amt) + "）を取り消します。記録は消えずにのこります。", yes:"取り消す",
              run:() => done(K.cancelRec(pid, rid, "事務所").then(() => logIt(nameOf(pid) + " さんの " + r.d + "（" + (r.k === "work" ? "祝日に出た" : "休み") + "）を取り消しました")), "取り消しました。記録はのこります。")}; }
@@ -269,8 +335,8 @@ document.addEventListener("click", e => {
     S.ask = {title:"スマホの登録をはずします", text:nameOf(pid) + " さんのスマホの登録をはずします。次に、この名前をえらんだスマホが、" + nameOf(pid) + " さんのスマホになります。", yes:"はずす",
              run:() => done(K.db.ref("devlock/" + pid).remove().then(() => logIt(nameOf(pid) + " さんのスマホの登録をはずしました")), "スマホの登録をはずしました。")}; }
   else if(d.active){ const pid = d.active, off = (K.D.people[pid] || {}).active === false;
-    S.ask = {title: off ? "また使えるようにします" : "使わなくします", text: nameOf(pid) + " さんを、" + (off ? "また名前の一覧に出します。" : "名前の一覧から外します。今までの記録は消えません。"), yes: off ? "また使う" : "使わなくする",
-             run:() => done(K.db.ref("people/" + pid + "/active").set(off).then(() => logIt(nameOf(pid) + " さんを" + (off ? "また使うようにしました" : "使わなくしました"))), off ? "また使えるようにしました。" : "使わなくしました。")}; }
+    S.ask = {title: off ? "名簿に戻します" : "隠します（退社）", text: nameOf(pid) + " さんを、" + (off ? "また名前の一覧に出します。" : "スマホの名前の一覧と、事務所の一覧から外します。今までの記録は消えません。「戻す」で元に戻せます。"), yes: off ? "戻す" : "隠す",
+             run:() => done(K.db.ref("people/" + pid + "/active").set(off).then(() => logIt(nameOf(pid) + " さんを" + (off ? "名簿に戻しました" : "隠しました（退社）"))), off ? "名簿に戻しました。" : "隠しました。")}; }
   else if(d.holdel){ const ds = d.holdel, next = Object.assign({}, K.D.hol); delete next[ds];
     S.ask = {title:"祝日を消します", text:Y + "/" + dl(ds) + "（" + K.D.hol[ds] + "）を祝日から消します。全員ののこりのポイントが変わります。", yes:"消す",
              run:() => holWrite(next, "祝日を消しました：" + ds, "祝日を消しました。")}; }
