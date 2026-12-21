@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221c">
+<link rel="stylesheet" href="style.css?v=20261221d">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261221c"></script>
-<script src="core.js?v=20261221c"></script>
+<script src="config.js?v=20261221d"></script>
+<script src="core.js?v=20261221d"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -25,6 +25,7 @@
   <h1>休みポイント</h1>
   <span class="me" id="meName"></span>
 </header>
+<p class="todayline"><span>今日</span><b id="todayBig"></b><span id="todayYear"></span></p>
 <p class="msg ng" id="offline" hidden>電波がありません。つながってから送ってください。</p>
 
 <!-- 読みこみ中・準備中 -->
@@ -128,6 +129,15 @@ function useName(pid, pick){
     }
   }, () => { S.checking = false; loadText("たしかめられませんでした。電波を確かめて、開き直してください。"); });
 }
+
+/* ---------- いちばん上の「今日の日付」（日付が変わったら、開いたままでも変わる） ---------- */
+function showToday(){
+  const d = new Date();
+  $("todayBig").textContent = (d.getMonth() + 1) + "月" + d.getDate() + "日（" + K.WD[d.getDay()] + "）";
+  $("todayYear").textContent = d.getFullYear() + "年";
+}
+showToday(); setInterval(showToday, 30000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden) showToday(); });
 
 /* ---------- いつもの画面 ---------- */
 function say(t, ng){ S.msg = t; S.ng = !!ng; }

@@ -137,3 +137,7 @@ input[type=text],input[type=number],input[type=email],input[type=password],input
 .ask p{margin:4px 0 10px}
 .ask .acts{justify-content:flex-start}
 button:disabled{opacity:.5;cursor:default}
+/* いちばん上の「今日の日付」 */
+.todayline{margin:-6px 0 0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.todayline b{font-size:32px;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.todayline span{font-size:15px;font-weight:700;color:var(--muted)}
