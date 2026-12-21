@@ -9,13 +9,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221e">
+<link rel="stylesheet" href="style.css?v=20261221f">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261221e"></script>
-<script src="core.js?v=20261221e"></script>
+<script src="config.js?v=20261221f"></script>
+<script src="core.js?v=20261221f"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -224,18 +224,29 @@ function holWrite(next, what, okText){
 }
 
 /* ================== Excelに出す ================== */
+/* Excel に出す。上の「人」「月」でえらんだ分だけを入れる（全員・1年ぶん全部 なら、全部）。
+   人をえらぶと、どのシートもその人だけ。月をえらぶと、「日ごと」と「記録」はその月だけ（「一覧」「月ごとの集計」は1年ぶん） */
 function toExcel(){
   if(typeof XLSX === "undefined"){ say("Excelの部品が読みこめませんでした。電波を確かめて、開き直してください。", true); render(); return; }
-  const P = K.peopleList(), hn = K.holN(), M12 = Array.from({length:12}, (_, i) => i), wb = XLSX.utils.book_new();
-  const add = (name, aoa) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name);
+  const who = S.fWho && K.D.people[S.fWho] ? S.fWho : "", mon = S.fMonth || 0;
+  const P = who ? K.peopleList(true).filter(p => p.id === who) : K.peopleList();
+  const hn = K.holN(), M12 = Array.from({length:12}, (_, i) => i), wb = XLSX.utils.book_new();
+  /* 列のはばを、中の字の長さに合わせる（見出しが切れないように） */
+  const wlen = v => { let n = 0; for(const ch of (v == null ? "" : String(v))) n += ch.charCodeAt(0) > 255 ? 2 : 1; return n; };
+  const add = (name, aoa) => { const ws = XLSX.utils.aoa_to_sheet(aoa), w = [];
+    aoa.forEach(r => r.forEach((v, i) => { w[i] = Math.max(w[i] || 0, wlen(v)); }));
+    ws["!cols"] = w.map(n => ({wch: Math.min(40, Math.max(4, n + 2))}));
+    XLSX.utils.book_append_sheet(wb, ws, name); };
   add("一覧", [["名前","はじめ","祝日","祝日に出た","使った","のこり"]].concat(P.map(p => [p.name, K.startOf(p.id), -hn, K.backOf(p.id), 0 - K.usedOf(p.id) || 0, K.remainOf(p.id)])));
   add("月ごとの集計", [["名前"].concat(M12.map(i => (i + 1) + "月"), ["合計"])].concat(P.map(p => [p.name].concat(M12.map(i => K.usedOf(p.id, i)), [K.usedOf(p.id)])), [["祝日（全員）"].concat(M12.map(i => K.holIn(i)), [hn])]));
-  M12.forEach(i => { const days = daysOf(i);
+  (mon ? [mon - 1] : M12).forEach(i => { const days = daysOf(i);
     add((i + 1) + "月の日ごと", [["名前"].concat(days.map(ds => K.dt(ds).getDate() + K.WD[K.dt(ds).getDay()]), ["計"])].concat(P.map(p => [p.name].concat(days.map(ds => cellOf(p.id, ds).t), [K.usedOf(p.id, i)])))); });
   add("記録", [["日付","曜日","名前","内容","ポイント","送った日と時間","送った人","今のようす","取り消した日と時間","取り消した人"]].concat(logRows().map(r =>
     [r.d, K.WD[K.dt(r.d).getDay()], nameOf(r.pid), (r.k === "work" ? "祝日に出た " : "休み ") + hd(r.amt), r.x ? 0 : (r.k === "work" ? r.amt : -r.amt), K.stamp(r.at), r.by || "", r.x ? "取り消し" : "有効", r.x ? K.stamp(r.x.at) : "", r.x ? (r.x.by || "") : ""])));
-  XLSX.writeFile(wb, "休みポイント_" + Y + "年.xlsx");
-  say("Excelを出しました。「記録」のシートは、今えらんでいる人と月の分です。");
+  const wname = who ? nameOf(who) : "";
+  XLSX.writeFile(wb, "休みポイント_" + Y + "年" + (who ? "_" + wname.replace(/[\\/:*?"<>|]/g, "_") : "") + (mon ? "_" + mon + "月" : "") + ".xlsx");
+  say("Excelを出しました。" + (who ? "「" + wname + "」さんの分だけが入っています。" : "全員の分が入っています。") +
+      (mon ? "「日ごと」と「記録」は " + mon + "月だけ、「一覧」と「月ごとの集計」は1年ぶんです。" : "1年ぶんです。"));
   render();
 }
 
