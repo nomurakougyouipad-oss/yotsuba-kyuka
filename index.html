@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>休みポイント</title>
+<meta name="theme-color" content="#1C4B34">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+</head>
+<body class="app">
+<div class="wrap">
+
+<header class="top">
+  <h1>休みポイント</h1>
+  <span class="me" id="meName"></span>
+</header>
+<p class="msg ng" id="offline" hidden>電波がありません。つながってから送ってください。</p>
+
+<!-- 読みこみ中・準備中 -->
+<section id="scLoad" class="phone"><p class="hint" id="loadText">読みこんでいます…</p></section>
+
+<!-- はじめて開いた時：名前をえらぶ -->
+<section id="scName" class="phone" hidden>
+  <div>
+    <div class="lb">はじめに、じぶんの名前をえらびます</div>
+    <p class="hint">えらんだ名前は、このスマホが覚えます。1人の名前は、1台のスマホだけで使えます。</p>
+  </div>
+  <div class="names" id="nameList"></div>
+  <div class="pick" id="nameAsk" hidden></div>
+</section>
+
+<!-- ほかのスマホで使っている名前をえらんだ時 -->
+<section id="scStop" class="phone" hidden>
+  <div class="stop">
+    <b>この名前は、ほかのスマホで使っています</b>
+    <p id="stopText"></p>
+    <p class="hint">いつものスマホでも、ホーム画面のアイコン以外（LINE や Safari）から開くと、ここが出ることがあります。アイコンから開いてください。</p>
+    <p class="hint">スマホを変えたときは、事務所に言ってください。</p>
+  </div>
+  <button type="button" class="sm" id="rePick" style="width:100%;min-height:48px">名前を選びなおす</button>
+</section>
+
+<!-- いつもの画面 -->
+<section id="scMain" class="phone" hidden>
+  <div class="big">
+    <div class="of">のこり</div>
+    <div class="n"><span id="remain"></span><small>ポイント</small></div>
+    <div class="of" id="ofText"></div>
+    <div class="bar" id="bar" role="img"><i></i></div>
+  </div>
+  <div class="cal">
+    <div class="calh">
+      <button type="button" class="nav" data-nav="-1" id="navP">‹ 前</button>
+      <b id="calTitle"></b>
+      <button type="button" class="nav" data-nav="1" id="navN">次 ›</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="leg"><span><i class="a"></i>送ってある休み</span><span><i class="b"></i>えらんだ日</span><span>赤い字＝日曜・祝日</span></p>
+    <p class="hint" style="margin-top:6px">祝日は、はじめのポイントから、もう引いてあります。祝日に仕事に出た時は、その祝日を押して送ります。</p>
+  </div>
+  <div class="pick" id="pick"></div>
+  <p class="msg" id="msg" role="status" hidden></p>
+  <div><div class="lb" id="logTitle">記録</div><ul class="list" id="myList"></ul></div>
+</section>
+
+</div>
+
+<script>
+"use strict";
+const K = window.KY, $ = id => document.getElementById(id);
+const fmt = K.fmt, dl = K.dl, esc = K.esc, hd = K.hd;
+/* ME＝このスマホの人（名簿のキー）。S＝画面のようす */
+let ME = null;
+const S = { m: (new Date().getFullYear() === K.YEAR ? new Date().getMonth() : 0), sel:[], amt:1, hd:null, msg:"", ng:false, more:false, busy:false, online:true, ask:null };
+const meName = () => (K.D.people[ME] || {}).name || "";
+
+/* ---------- 画面の切りかえ ---------- */
+function show(id){ ["scLoad","scName","scStop","scMain"].forEach(x => { $(x).hidden = x !== id; }); }
+function loadText(t){ $("loadText").textContent = t; show("scLoad"); }
+
+/* ---------- はじめ：名前をえらぶ → このスマホを登録する ---------- */
+function renderNames(){
+  const list = K.peopleList();
+  $("nameList").innerHTML = list.length ? list.map(p => '<button type="button" class="nm" data-pid="' + esc(p.id) + '">' + esc(p.name) + '</button>').join("")
+    : '<p class="hint">まだ、名前が入っていません。事務所に聞いてください。</p>';
+  const a = S.ask && K.D.people[S.ask];
+  $("nameAsk").hidden = !a;
+  if(a) $("nameAsk").innerHTML = '<div class="days">' + esc(a.name) + ' さんで、はじめますか？</div>' +
+    '<p class="hint">ちがう名前をえらぶと、その人が使えなくなります。じぶんの名前か、もう一度見てください。</p>' +
+    '<button type="button" class="go" id="askYes">はい、' + esc(a.name) + ' です</button>' +
+    '<button type="button" class="sm" id="askNo" style="min-height:48px">えらび直す</button>';
+  document.querySelectorAll("#nameList .nm").forEach(b => b.setAttribute("aria-pressed", b.dataset.pid === S.ask));
+}
+function useName(pid){
+  S.checking = true;
+  loadText("たしかめています…");
+  K.claimName(pid).then(r => {
+    S.checking = false;
+    if(r.ok){ ME = pid; K.store("kyuka.me", pid); S.sel = []; S.hd = null; S.msg = ""; K.watchRec(render, pid); render(); }
+    else {
+      K.store("kyuka.me", null); ME = null;
+      const p = K.D.people[pid] || {};
+      $("stopText").textContent = (p.name || "この名前") + " さんの休みポイントは、いつものスマホ" + (r.os ? "（" + r.os + "）" : "") + "から開いてください。";
+      show("scStop");
+    }
+  }, () => { S.checking = false; loadText("たしかめられませんでした。電波を確かめて、開き直してください。"); });
+}
+
+/* ---------- いつもの画面 ---------- */
+function say(t, ng){ S.msg = t; S.ng = !!ng; }
+function render(){
+  $("offline").hidden = S.online;
+  if(S.checking || !K.D.ready.people || !K.D.ready.hol){ return; }
+  if(!ME){ $("meName").textContent = ""; renderNames(); if($("scStop").hidden) show("scName"); return; }
+  const p = K.D.people[ME];
+  if(!p || p.active === false){ K.store("kyuka.me", null); ME = null; S.ask = null; renderNames(); show("scName"); return; }
+  $("meName").textContent = p.name + " さん";
+  if(!K.D.ready.rec){ loadText("読みこんでいます…"); return; }
+  show("scMain");
+  S.sel = S.sel.filter(d => K.canPick(d) && !K.restOn(ME, d));
+  if(S.hd && !K.isHol(S.hd)) S.hd = null;
+
+  const st = K.startOf(ME), us = K.usedOf(ME), bk = K.backOf(ME), re = K.remainOf(ME), hn = K.holN(), TODAY = K.today(), Y = K.YEAR;
+  $("remain").textContent = re == null ? "−" : fmt(re);
+  $("ofText").innerHTML = st == null ? "<span>" + Y + "年のポイントは、まだ入っていません。事務所に聞いてください。</span>"
+    : "<span>はじめ " + fmt(st) + "</span><span>− 祝日 " + hn + "</span>" + (bk ? "<span>＋ 祝日に出た " + fmt(bk) + "</span>" : "") + "<span>− 使った " + fmt(us) + "</span>";
+  $("bar").firstElementChild.style.width = (st ? Math.max(0, Math.min(100, re / st * 100)) : 0) + "%";
+  $("bar").setAttribute("aria-label", re == null ? "ポイントはまだ入っていません" : "のこり " + fmt(re) + " ポイント");
+
+  /* カレンダー。日曜は押せない。祝日は押すと「仕事に出ました」を送れる */
+  $("calTitle").textContent = Y + "年 " + (S.m + 1) + "月";
+  $("navP").disabled = S.m === 0; $("navN").disabled = S.m === 11;
+  const first = new Date(Y, S.m, 1), n = new Date(Y, S.m + 1, 0).getDate();
+  let h = K.WD.map((w, k) => '<div class="w' + (k === 0 ? " r" : "") + '">' + w + '</div>').join("");
+  for(let k = 0; k < first.getDay(); k++) h += '<div></div>';
+  for(let d = 1; d <= n; d++){
+    const ds = Y + "-" + K.pad(S.m + 1) + "-" + K.pad(d), sun = K.isSun(ds), hol = K.D.hol[ds], hh = K.isHol(ds), rec = K.restOn(ME, ds), wk = K.workOn(ME, ds), sel = S.sel.indexOf(ds) >= 0;
+    const cls = "day" + (sun || hol ? " r" : "") + (sun ? " off" : "") + (hh ? (wk ? " wk" : " hol") : "") + (rec ? " on" : "") + (sel ? " sel" : "") + (ds === S.hd ? " ask" : "") + (ds === TODAY ? " today" : "");
+    const tag = rec ? (rec.amt === K.RULE.half ? "半日" : "休み") : wk ? "出た" : sel ? "えらび" : hol ? "祝日" : "";
+    const lab = (S.m + 1) + "月" + d + "日 " + K.WD[K.dt(ds).getDay()] + "曜" + (hol ? " " + hol : "") + (rec ? " 送ってある休み" : wk ? " 仕事に出た祝日" : sel ? " えらんだ日" : sun ? " 休み" : "");
+    h += '<button type="button" class="' + cls + '" data-d="' + ds + '"' + (sun ? " disabled" : "") + ' aria-label="' + esc(lab) + '"' + (hol ? ' title="' + esc(hol) + '"' : "") + '>' +
+         '<span class="dn">' + d + '</span><span class="dt">' + tag + '</span></button>';
+  }
+  $("grid").innerHTML = h;
+
+  /* 下の枠：祝日を押した時／休む日をえらんだ時／何もえらんでいない時 */
+  const sel = S.sel.slice().sort(), pts = sel.length * S.amt, dis = S.busy ? " disabled" : "";
+  let ph;
+  if(S.hd){
+    const wk = K.workOn(ME, S.hd), fut = S.hd > TODAY;
+    ph = '<div><div class="lb">祝日</div><div class="days">' + dl(S.hd) + '　' + esc(K.D.hol[S.hd]) + '</div></div>' +
+      (wk ? '<p class="hint">この日は「仕事に出た日」として送ってあります（' + hd(wk.amt) + '。' + fmt(wk.amt) + 'ポイント戻っています）。</p><button type="button" class="sm" data-cancel="' + esc(wk.id) + '"' + dis + '>取り消す</button>'
+          : fut ? '<p class="hint">まだ来ていない祝日です。祝日は、はじめから休みに入っています。仕事に出た時は、出たあとで送ります。</p>'
+                : '<p class="hint">祝日は、はじめから休みに入っています。この日に仕事に出た時だけ、送ってください。ポイントが戻ります。</p>' +
+                  '<div class="seg"><button type="button" data-work="1"' + dis + '>1日 出ました<small>1ポイント戻る</small></button><button type="button" data-work="0.5"' + dis + '>半日 出ました<small>0.5ポイント戻る</small></button></div>') +
+      '<button type="button" class="sm" id="hdClose">とじる</button>';
+  } else if(sel.length){
+    ph = '<div><div class="lb">えらんだ日（' + sel.length + '日）</div><div class="days">' + sel.map(dl).join("　") + '</div></div>' +
+      '<div class="seg"><button type="button" data-amt="1" aria-pressed="' + (S.amt === 1) + '">1日</button><button type="button" data-amt="0.5" aria-pressed="' + (S.amt === 0.5) + '">半日</button></div>' +
+      '<button type="button" class="go" id="send"' + dis + '>' + (S.busy ? "送っています…" : "休みを送る（" + fmt(pts) + "ポイント）") + '</button>' +
+      (re == null ? "" : '<p class="hint">のこりは ' + fmt(re) + ' から ' + fmt(re - pts) + ' になります。　<button type="button" class="sm" id="clear">えらび直す</button></p>');
+  } else {
+    ph = '<p class="hint">カレンダーで、休む日を押してえらびます。何日でも、月をまたいでも、まとめてえらべます。</p>';
+  }
+  $("pick").innerHTML = ph;
+  const m = $("msg"); m.hidden = !S.msg; m.textContent = S.msg; m.className = "msg" + (S.ng ? " ng" : "");
+
+  /* 記録（日付の新しい順）。取り消したものものこす */
+  const mine = K.recsOf(ME).filter(K.valid).sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0));
+  const showN = S.more ? mine : mine.slice(0, 6);
+  $("logTitle").textContent = "記録（" + mine.length + "件）";
+  $("myList").innerHTML = (mine.length ? showN.map(r =>
+    '<li' + (r.x ? ' class="x"' : "") + '><span class="t">' + dl(r.d) + '　' + (r.k === "work" ? "祝日に出た " + hd(r.amt) + "　＋" : hd(r.amt) + "　−") + fmt(r.amt) +
+    '<small>送った日 ' + K.stamp(r.at) + (r.x ? '　／　取り消した日 ' + K.stamp(r.x.at) + (r.x.by && r.x.by !== r.by ? "（" + esc(r.x.by) + "）" : "") : "") + '</small></span>' +
+    (r.x ? '<span class="tag">取り消し</span>' : '<button type="button" class="sm" data-cancel="' + esc(r.id) + '"' + dis + '>取り消す</button>') + '</li>').join("")
+    : '<li class="empty">まだありません。</li>') +
+    (mine.length > 6 ? '<li><button type="button" class="sm" id="more" style="width:100%">' + (S.more ? "少なく出す" : "全部見る（" + mine.length + "件）") + '</button></li>' : "");
+}
+
+/* ---------- 送る・取り消す（送れたふりをしない：送り終わるまで「送っています…」） ---------- */
+const NG_NET = "送れませんでした。電波を確かめて、もう一度ためしてください。";
+function run(job, okText){
+  if(S.busy) return;
+  if(!S.online){ say("電波がありません。つながってから送ってください。", true); render(); return; }
+  S.busy = true; S.msg = ""; render();
+  job().then(r => { say(okText(r)); }, e => { say(e && e.code && e.message && !/PERMISSION|permission/.test(e.code + e.message) ? e.message : NG_NET, true); })
+       .then(() => { S.busy = false; render(); });
+}
+function doSend(){
+  const sel = S.sel.slice().sort(), amt = S.amt;
+  if(!sel.length) return;
+  run(() => K.sendRest(ME, sel, amt, meName(), K.deviceId()).then(r => { S.sel = []; S.amt = 1; return r; }),
+      r => sel.length + "日ぶんの休みを送りました。" + fmt(r.pts) + "ポイントへって、のこり " + fmt(r.remain) + " ポイントです。");
+}
+function doWork(amt){
+  const d = S.hd; if(!d) return;
+  const before = K.remainOf(ME);
+  run(() => K.sendWork(ME, d, amt, meName(), K.deviceId()).then(() => { S.hd = null; }),
+      () => dl(d) + " の祝日に出た分を送りました。" + fmt(amt) + "ポイント戻って、のこり " + (before == null ? "−" : fmt(before + amt)) + " ポイントです。");
+}
+function doCancel(rid){
+  const r = K.recsOf(ME).find(x => x.id === rid); if(!r || r.x) return;
+  const before = K.remainOf(ME), after = before == null ? null : before + (r.k === "work" ? -r.amt : r.amt);
+  run(() => K.cancelRec(ME, rid, meName()),
+      () => (r.k === "work" ? dl(r.d) + " の「祝日に出た」を取り消しました。" + fmt(r.amt) + "ポイントへって、" : dl(r.d) + " の休みを取り消しました。" + fmt(r.amt) + "ポイント戻って、") +
+            "のこり " + (after == null ? "−" : fmt(after)) + " ポイントです。記録はのこります。");
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if(!t || t.disabled) return;
+  const d = t.dataset;
+  if(d.pid){ S.ask = d.pid; renderNames(); $("nameAsk").scrollIntoView({block:"nearest"}); return; }
+  if(t.id === "askNo"){ S.ask = null; renderNames(); return; }
+  if(t.id === "askYes"){ const pid = S.ask; S.ask = null; if(pid) useName(pid); return; }
+  if(t.id === "rePick"){ S.ask = null; renderNames(); show("scName"); return; }
+  if(d.nav){ S.m = Math.min(11, Math.max(0, S.m + Number(d.nav))); }
+  else if(d.d){
+    if(K.isHol(d.d)){ S.hd = S.hd === d.d ? null : d.d; S.msg = ""; }
+    else {
+      const k = S.sel.indexOf(d.d);
+      S.hd = null;
+      if(K.restOn(ME, d.d)){ say(dl(d.d) + " は、もう送ってあります。取り消す時は、下の「記録」から取り消します。"); }
+      else if(!K.canPick(d.d)){ return; }
+      else { if(k >= 0) S.sel.splice(k, 1); else S.sel.push(d.d); S.msg = ""; }
+    }
+  }
+  else if(d.amt){ S.amt = Number(d.amt); }
+  else if(d.work){ doWork(Number(d.work)); return; }
+  else if(t.id === "hdClose"){ S.hd = null; }
+  else if(t.id === "send"){ doSend(); return; }
+  else if(t.id === "clear"){ S.sel = []; S.msg = ""; }
+  else if(t.id === "more"){ S.more = !S.more; }
+  else if(d.cancel){ doCancel(d.cancel); return; }
+  else return;
+  render();
+});
+
+/* ---------- はじまり ---------- */
+(function boot(){
+  if(!K.hasConfig()){ loadText("このアプリは、まだ準備中です。"); return; }
+  if(!K.init()){ loadText("読みこめませんでした。電波を確かめて、開き直してください。"); return; }
+  K.watchConnected(on => { S.online = on; render(); });
+  K.auth.onAuthStateChanged(u => {
+    if(!u){ K.auth.signInAnonymously().catch(() => loadText("読みこめませんでした。電波を確かめて、開き直してください。")); return; }
+    if(boot.done) return; boot.done = true;
+    const saved = K.store("kyuka.me");
+    K.watch(() => {
+      /* 名簿が読めたら、覚えている名前を1回だけたしかめる（このスマホで使ってよいか） */
+      if(saved && !boot.checked && K.D.ready.people){
+        boot.checked = true;
+        if(K.D.people[saved] && K.D.people[saved].active !== false){ useName(saved); return; }
+        K.store("kyuka.me", null);
+      }
+      if(saved && !boot.checked) return;
+      render();
+    });
+  });
+})();
+</script>
+</body>
+</html>

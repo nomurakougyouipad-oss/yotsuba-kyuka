@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>休みポイント｜事務所</title>
+<meta name="theme-color" content="#1C4B34">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+</head>
+<body class="app pc">
+<div class="wrap">
+
+<header class="top">
+  <h1>休みポイント<small>事務所</small></h1>
+  <span class="me"><span id="who"></span> <button type="button" class="sm" id="logout" hidden>ログアウト</button></span>
+</header>
+
+<section id="scLoad" class="office"><p class="hint" id="loadText">読みこんでいます…</p></section>
+
+<!-- ログイン -->
+<section id="scLogin" class="office" hidden>
+  <p class="h3">事務所のログイン</p>
+  <form id="loginForm" class="form1">
+    <div><label class="lb" for="email">メール</label><input type="email" id="email" autocomplete="username" required></div>
+    <div><label class="lb" for="pw">パスワード</label><input type="password" id="pw" autocomplete="current-password" required></div>
+    <button type="submit" class="go" id="loginBtn">ログイン</button>
+  </form>
+  <p class="msg ng" id="loginMsg" hidden></p>
+</section>
+
+<!-- 事務所の画面 -->
+<section id="scMain" class="office" hidden>
+  <div class="tabs">
+    <button type="button" data-tab="list">一覧</button>
+    <button type="button" data-tab="month">月ごとの集計</button>
+    <button type="button" data-tab="log">記録</button>
+    <button type="button" data-tab="member">メンバー</button>
+    <button type="button" data-tab="hol">祝日</button>
+  </div>
+  <p class="msg" id="msg" role="status" hidden></p>
+  <div class="ask" id="ask" hidden></div>
+
+  <div id="pList">
+    <div class="tw"><table><thead><tr><th>名前</th><th>はじめ</th><th>祝日</th><th>祝日に出た</th><th>使った</th><th>のこり</th><th>今月使った</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
+    <p class="hint" id="listNote"></p>
+  </div>
+
+  <div id="pMonth" hidden>
+    <p class="hint">月ごとに、送って使ったポイントを足した表です。いちばん下の行は、祝日の数です。月の数字を押すと、下にその月の日ごとの表が出ます。</p>
+    <div class="tw"><table><thead id="mHead"></thead><tbody id="mBody"></tbody></table></div>
+    <p class="h3" id="gTitle" style="margin-top:14px"></p>
+    <div class="tw"><table class="dg"><thead id="gHead"></thead><tbody id="gBody"></tbody></table></div>
+    <p class="hint">「休」＝1日、「半」＝半日、「祝」＝祝日（はじめから引いてある分）、「出」＝祝日に仕事に出た日。日報の出面表とならべて、1日ずつくらべられます。</p>
+  </div>
+
+  <div id="pLog" hidden>
+    <div class="filt">
+      <div><label class="lb" for="fWho">人</label><select id="fWho"></select></div>
+      <div><label class="lb" for="fMonth">月</label><select id="fMonth"></select></div>
+      <button type="button" class="sm" id="xls">Excelに出す</button>
+    </div>
+    <p class="hint" id="logCount" style="margin-top:8px"></p>
+    <div class="tw"><table class="lt"><thead><tr><th>日付</th><th>名前</th><th>内容</th><th>ポイント</th><th>送った日と時間</th><th>今のようす</th><th></th></tr></thead><tbody id="logBody"></tbody></table></div>
+  </div>
+
+  <div id="pMember" hidden>
+    <p class="h3">人を足す</p>
+    <form id="addForm" class="form3">
+      <div><label class="lb" for="aName">名前</label><input type="text" id="aName" required></div>
+      <div><label class="lb" for="aStart"><span class="yy"></span>年のはじめのポイント</label><input type="number" id="aStart" step="0.5" min="0" inputmode="decimal" required></div>
+      <div><label class="lb" for="aYk">そのうち有給の日数（入れなくてもよい）</label><input type="number" id="aYk" step="0.5" min="0" inputmode="decimal"></div>
+      <button type="submit" class="go">足す</button>
+    </form>
+    <p class="hint">はじめのポイント ＝ 会社の休み58 ＋ その人の有給の日数（例：58 ＋ 15 ＝ 73）。祝日の分は、アプリが自動で引きます。</p>
+    <p class="h3" style="margin-top:14px">メンバー</p>
+    <div class="tw"><table class="lt"><thead><tr><th>名前</th><th>はじめ</th><th>有給</th><th>スマホ</th><th></th></tr></thead><tbody id="memBody"></tbody></table></div>
+  </div>
+
+  <div id="pHol" hidden>
+    <p class="hint" id="holNote"></p>
+    <form id="holForm" class="form3">
+      <div><label class="lb" for="hDate">日付</label><input type="date" id="hDate" required></div>
+      <div><label class="lb" for="hName">祝日の名前</label><input type="text" id="hName" required></div>
+      <button type="submit" class="go">祝日を足す</button>
+    </form>
+    <div class="tw" style="margin-top:10px"><table class="lt"><thead><tr><th>日付</th><th>名前</th><th>ポイントから引く</th><th></th></tr></thead><tbody id="holBody"></tbody></table></div>
+  </div>
+</section>
+
+</div>
+
+<script>
+"use strict";
+const K = window.KY, $ = id => document.getElementById(id);
+const fmt = K.fmt, dl = K.dl, esc = K.esc, hd = K.hd, Y = K.YEAR;
+const S = { tab:"list", gm:(new Date().getFullYear() === Y ? new Date().getMonth() : 0), fWho:"", fMonth:0, msg:"", ng:false, edit:null, ask:null, busy:false };
+let ADMIN = null;   /* ログインしている事務所の人（メール） */
+const SCREENS = ["scLoad","scLogin","scMain"];
+function show(id){ SCREENS.forEach(x => { $(x).hidden = x !== id; }); }
+function say(t, ng){ S.msg = t; S.ng = !!ng; }
+const nameOf = pid => (K.D.people[pid] || {}).name || "（消えた名前）";
+const allRecs = () => Object.keys(K.D.rec).reduce((a, pid) => a.concat(K.recsOf(pid)), []).filter(K.valid);
+/* 事務所が直したことを、記録（log）にのこす */
+function logIt(what){ return K.db.ref("log").push({at:K.TS(), who:ADMIN, what}).catch(() => {}); }
+const num = v => { const n = parseFloat(v); return isFinite(n) ? Math.round(n * 2) / 2 : null; };   /* 0.5きざみ */
+
+/* ================== 表示 ================== */
+function render(){
+  if(!ADMIN) return;
+  if(!K.D.ready.people || !K.D.ready.hol || !K.D.ready.rec){ return; }
+  show("scMain");
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
+  $("pList").hidden = S.tab !== "list"; $("pMonth").hidden = S.tab !== "month"; $("pLog").hidden = S.tab !== "log";
+  $("pMember").hidden = S.tab !== "member"; $("pHol").hidden = S.tab !== "hol";
+  const m = $("msg"); m.hidden = !S.msg; m.textContent = S.msg; m.className = "msg" + (S.ng ? " ng" : "");
+  renderAsk();
+  document.querySelectorAll(".yy").forEach(e => { e.textContent = Y; });
+  const P = K.peopleList(), tm = new Date().getFullYear() === Y ? new Date().getMonth() : 0, hn = K.holN();
+
+  /* 一覧 */
+  $("listBody").innerHTML = P.length ? P.map(p => { const st = K.startOf(p.id), bk = K.backOf(p.id);
+    return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>−' + hn + '</td><td>' + (bk ? "＋" + fmt(bk) : "0") +
+      '</td><td>−' + fmt(K.usedOf(p.id)) + '</td><td class="b">' + (st == null ? "−" : fmt(K.remainOf(p.id))) + '</td><td>' + fmt(K.usedOf(p.id, tm)) +
+      '</td><td><button type="button" class="sm" data-rec="' + esc(p.id) + '">記録を見る</button></td></tr>'; }).join("")
+    : '<tr><td colspan="8" class="z">まだ、メンバーが入っていません。「メンバー」で人を足してください。</td></tr>';
+  $("listNote").textContent = "のこり ＝ はじめ − 祝日 ＋ 祝日に出た − 使った。" + Y + "年の祝日は " + hn + " です。「今月」は " + (tm + 1) + "月です。これから休む日の分も、送った時にへらして数えています。";
+
+  /* 月ごとの集計 */
+  const M12 = Array.from({length:12}, (_, i) => i);
+  $("mHead").innerHTML = '<tr><th>名前</th>' + M12.map(i => '<th><button type="button" data-gm="' + i + '" aria-pressed="' + (i === S.gm) + '">' + (i + 1) + '月</button></th>').join("") + '<th>合計</th></tr>';
+  $("mBody").innerHTML = P.map(p => '<tr><td><b>' + esc(p.name) + '</b></td>' + M12.map(i => { const v = K.usedOf(p.id, i); return '<td' + (v ? "" : ' class="z"') + '>' + (v ? fmt(v) : "−") + '</td>'; }).join("") +
+    '<td class="b">' + fmt(K.usedOf(p.id)) + '</td></tr>').join("") +
+    '<tr><td>祝日（全員）</td>' + M12.map(i => { const v = K.holIn(i); return '<td' + (v ? "" : ' class="z"') + '>' + (v || "−") + '</td>'; }).join("") + '<td><b>' + hn + '</b></td></tr>';
+
+  /* 日ごとの表 */
+  const days = daysOf(S.gm);
+  $("gTitle").textContent = (S.gm + 1) + "月の日ごとの表";
+  $("gHead").innerHTML = '<tr><th>名前</th>' + days.map(ds => '<th' + (K.isSun(ds) || K.D.hol[ds] ? ' class="r"' : "") + '>' + K.dt(ds).getDate() + '<br>' + K.WD[K.dt(ds).getDay()] + '</th>').join("") + '<th>計</th></tr>';
+  $("gBody").innerHTML = P.map(p => '<tr><td>' + esc(p.name) + '</td>' + days.map(ds => { const c = cellOf(p.id, ds);
+    return '<td' + (c.cls ? ' class="' + c.cls + '"' : "") + '>' + c.t + '</td>'; }).join("") + '<td><b>' + fmt(K.usedOf(p.id, S.gm)) + '</b></td></tr>').join("");
+
+  /* 記録 */
+  const PA = K.peopleList(true);
+  $("fWho").innerHTML = '<option value="">全員</option>' + PA.map(p => '<option value="' + esc(p.id) + '"' + (p.id === S.fWho ? " selected" : "") + '>' + esc(p.name) + '</option>').join("");
+  $("fMonth").innerHTML = '<option value="0">1年ぶん全部</option>' + M12.map(i => '<option value="' + (i + 1) + '"' + (i + 1 === S.fMonth ? " selected" : "") + '>' + (i + 1) + '月</option>').join("");
+  const rows = logRows();
+  const sumK = k => rows.filter(r => !r.x && r.k === k).reduce((a, r) => a + r.amt, 0);
+  $("logCount").textContent = rows.length + "件　／　使った " + fmt(sumK("rest")) + "　／　祝日に出て戻った " + fmt(sumK("work")) + "（取り消しは数えません）";
+  $("logBody").innerHTML = rows.length ? rows.map(r => '<tr' + (r.x ? ' class="x"' : "") + '><td>' + Y + "/" + dl(r.d) + '</td><td>' + esc(nameOf(r.pid)) + '</td><td>' + (r.k === "work" ? "祝日に出た " : "休み ") + hd(r.amt) +
+    '</td><td>' + (r.x ? "0" : (r.k === "work" ? "＋" : "−") + fmt(r.amt)) + '</td><td>' + K.stamp(r.at) + '</td><td>' +
+    (r.x ? '<span class="tag">取り消し</span> ' + K.stamp(r.x.at) + '（' + esc(r.x.by || "") + '）' : "有効") + '</td><td>' +
+    (r.x ? "" : '<button type="button" class="sm" data-cancel="' + esc(r.pid) + '|' + esc(r.id) + '">取り消す</button>') + '</td></tr>').join("")
+    : '<tr><td colspan="7" class="z">この条件の記録はありません。</td></tr>';
+
+  /* メンバー */
+  $("memBody").innerHTML = PA.length ? PA.map(p => { const st = K.startOf(p.id), yk = p.yk && p.yk[Y], lock = K.D.devlock[p.id], off = p.active === false;
+    if(S.edit === p.id) return '<tr><td><input type="text" id="eName" value="' + esc(p.name) + '" aria-label="名前"></td>' +
+      '<td><input type="number" id="eStart" step="0.5" min="0" value="' + (st == null ? "" : st) + '" aria-label="はじめのポイント"></td>' +
+      '<td><input type="number" id="eYk" step="0.5" min="0" value="' + (typeof yk === "number" ? yk : "") + '" aria-label="有給の日数"></td><td></td>' +
+      '<td><div class="acts"><button type="button" class="sm pri" id="eSave">保存</button><button type="button" class="sm" id="eStop">やめる</button></div></td></tr>';
+    return '<tr' + (off ? ' class="x"' : "") + '><td><b>' + esc(p.name) + '</b>' + (off ? ' <span class="tag">使っていない</span>' : "") + '</td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>' + (typeof yk === "number" ? fmt(yk) : "−") +
+      '</td><td>' + (lock ? esc(lock.os || "スマホ") + "（" + K.stamp(lock.at).split(" ")[0] + "〜）" : "まだ") + '</td><td><div class="acts">' +
+      '<button type="button" class="sm" data-edit="' + esc(p.id) + '">直す</button>' +
+      (lock ? '<button type="button" class="sm" data-unlock="' + esc(p.id) + '">スマホの登録をはずす</button>' : "") +
+      '<button type="button" class="sm" data-active="' + esc(p.id) + '">' + (off ? "また使う" : "使わなくする") + '</button></div></td></tr>'; }).join("")
+    : '<tr><td colspan="5" class="z">まだ、だれも入っていません。</td></tr>';
+
+  /* 祝日 */
+  $("holNote").textContent = Y + "年の祝日です。日曜と重なる祝日は、ポイントから引きません。" + (K.D.holFromDb ? "" : "（今は、アプリに入っている祝日を使っています。足したり消したりすると、データベースに入ります。）");
+  const hs = Object.keys(K.D.hol).sort();
+  $("holBody").innerHTML = hs.length ? hs.map(ds => '<tr><td>' + Y + "/" + dl(ds) + '</td><td>' + esc(K.D.hol[ds]) + '</td><td>' + (K.isHol(ds) ? "引く（1）" : "引かない（日曜）") +
+    '</td><td><button type="button" class="sm" data-holdel="' + ds + '">消す</button></td></tr>').join("") : '<tr><td colspan="4" class="z">祝日が入っていません。</td></tr>';
+}
+const daysOf = m => { const n = new Date(Y, m + 1, 0).getDate(); return Array.from({length:n}, (_, k) => Y + "-" + K.pad(m + 1) + "-" + K.pad(k + 1)); };
+function cellOf(pid, ds){
+  const r = K.restOn(pid, ds), w = K.workOn(pid, ds);
+  return r ? {cls: r.amt === K.RULE.half ? "hf" : "f", t: r.amt === K.RULE.half ? "半" : "休"} : w ? {cls:"wk", t:"出"} : K.isHol(ds) ? {cls:"g", t:"祝"} : K.isSun(ds) ? {cls:"g", t:""} : {cls:"", t:""};
+}
+function logRows(){
+  return allRecs().filter(r => (!S.fWho || r.pid === S.fWho) && (!S.fMonth || K.dt(r.d).getMonth() + 1 === S.fMonth))
+    .sort((a, b) => a.d.localeCompare(b.d) || nameOf(a.pid).localeCompare(nameOf(b.pid), "ja") || (a.at || 0) - (b.at || 0));
+}
+/* 確かめの枠（消す・はずす・使わなくする の前に出す） */
+function renderAsk(){
+  const a = S.ask, box = $("ask");
+  box.hidden = !a; if(!a) return;
+  box.innerHTML = '<b>' + esc(a.title) + '</b><p>' + esc(a.text) + '</p><div class="acts"><button type="button" class="sm pri" id="askYes"' + (S.busy ? " disabled" : "") + '>' + esc(a.yes) + '</button><button type="button" class="sm" id="askNo">やめる</button></div>';
+}
+
+/* ================== 直す・足す ================== */
+function done(p, okText){
+  S.busy = true; render();
+  return p.then(() => { say(okText); return true; }, () => { say("できませんでした。電波とログインを確かめて、もう一度ためしてください。", true); return false; })
+          .then(ok => { S.busy = false; S.ask = null; render(); return ok; });
+}
+function addPerson(){
+  const name = $("aName").value.trim(), st = num($("aStart").value), yk = num($("aYk").value);
+  if(!name || st == null){ say("名前と、はじめのポイントを入れてください。", true); render(); return; }
+  if(K.peopleList(true).some(p => p.name === name)){ say("同じ名前の人が、もういます。", true); render(); return; }
+  const v = {name, active:true, sort:Date.now(), start:{}}; v.start[Y] = st; if(yk != null){ v.yk = {}; v.yk[Y] = yk; }
+  done(K.db.ref("people").push(v).then(() => logIt(name + " さんを足しました（" + Y + "年のはじめ " + fmt(st) + "）")), name + " さんを足しました。")
+    .then(ok => { if(ok) $("addForm").reset(); });
+}
+function savePerson(pid){
+  const p = K.D.people[pid]; if(!p) return;
+  const name = $("eName").value.trim(), st = num($("eStart").value), yk = num($("eYk").value), old = K.startOf(pid);
+  if(!name || st == null){ say("名前と、はじめのポイントを入れてください。", true); render(); return; }
+  const up = {}; up["people/" + pid + "/name"] = name; up["people/" + pid + "/start/" + Y] = st; up["people/" + pid + "/yk/" + Y] = yk;
+  S.edit = null;
+  done(K.db.ref().update(up).then(() => logIt(p.name + " さんを直しました（名前 " + name + "、" + Y + "年のはじめ " + (old == null ? "未入力" : fmt(old)) + " → " + fmt(st) + "）")), name + " さんを直しました。");
+}
+function holWrite(next, what, okText){
+  return done(K.db.ref("holidays/" + Y).set(next).then(() => logIt(what)), okText);
+}
+
+/* ================== Excelに出す ================== */
+function toExcel(){
+  if(typeof XLSX === "undefined"){ say("Excelの部品が読みこめませんでした。電波を確かめて、開き直してください。", true); render(); return; }
+  const P = K.peopleList(), hn = K.holN(), M12 = Array.from({length:12}, (_, i) => i), wb = XLSX.utils.book_new();
+  const add = (name, aoa) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name);
+  add("一覧", [["名前","はじめ","祝日","祝日に出た","使った","のこり"]].concat(P.map(p => [p.name, K.startOf(p.id), -hn, K.backOf(p.id), -K.usedOf(p.id), K.remainOf(p.id)])));
+  add("月ごとの集計", [["名前"].concat(M12.map(i => (i + 1) + "月"), ["合計"])].concat(P.map(p => [p.name].concat(M12.map(i => K.usedOf(p.id, i)), [K.usedOf(p.id)])), [["祝日（全員）"].concat(M12.map(i => K.holIn(i)), [hn])]));
+  M12.forEach(i => { const days = daysOf(i);
+    add((i + 1) + "月の日ごと", [["名前"].concat(days.map(ds => K.dt(ds).getDate() + K.WD[K.dt(ds).getDay()]), ["計"])].concat(P.map(p => [p.name].concat(days.map(ds => cellOf(p.id, ds).t), [K.usedOf(p.id, i)])))); });
+  add("記録", [["日付","曜日","名前","内容","ポイント","送った日と時間","送った人","今のようす","取り消した日と時間","取り消した人"]].concat(logRows().map(r =>
+    [r.d, K.WD[K.dt(r.d).getDay()], nameOf(r.pid), (r.k === "work" ? "祝日に出た " : "休み ") + hd(r.amt), r.x ? 0 : (r.k === "work" ? r.amt : -r.amt), K.stamp(r.at), r.by || "", r.x ? "取り消し" : "有効", r.x ? K.stamp(r.x.at) : "", r.x ? (r.x.by || "") : ""])));
+  XLSX.writeFile(wb, "休みポイント_" + Y + "年.xlsx");
+  say("Excelを出しました。「記録」のシートは、今えらんでいる人と月の分です。");
+  render();
+}
+
+/* ================== 押した時 ================== */
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if(!t || t.disabled || t.type === "submit") return;
+  const d = t.dataset;
+  if(t.id === "logout"){ K.auth.signOut(); return; }
+  if(d.tab){ S.tab = d.tab; S.msg = ""; S.ask = null; S.edit = null; }
+  else if(d.gm){ S.gm = Number(d.gm); }
+  else if(d.rec){ S.fWho = d.rec; S.fMonth = 0; S.tab = "log"; S.msg = ""; }
+  else if(t.id === "xls"){ toExcel(); return; }
+  else if(d.cancel){ const [pid, rid] = d.cancel.split("|"), r = K.recsOf(pid).find(x => x.id === rid); if(!r) return;
+    S.ask = {title:"この記録を取り消します", text:nameOf(pid) + " さんの " + dl(r.d) + "（" + (r.k === "work" ? "祝日に出た" : "休み") + " " + hd(r.amt) + "）を取り消します。記録は消えずにのこります。", yes:"取り消す",
+             run:() => done(K.cancelRec(pid, rid, "事務所").then(() => logIt(nameOf(pid) + " さんの " + r.d + "（" + (r.k === "work" ? "祝日に出た" : "休み") + "）を取り消しました")), "取り消しました。記録はのこります。")}; }
+  else if(d.edit){ S.edit = d.edit; S.msg = ""; }
+  else if(t.id === "eStop"){ S.edit = null; }
+  else if(t.id === "eSave"){ savePerson(S.edit); return; }
+  else if(d.unlock){ const pid = d.unlock;
+    S.ask = {title:"スマホの登録をはずします", text:nameOf(pid) + " さんのスマホの登録をはずします。次に、この名前をえらんだスマホが、" + nameOf(pid) + " さんのスマホになります。", yes:"はずす",
+             run:() => done(K.db.ref("devlock/" + pid).remove().then(() => logIt(nameOf(pid) + " さんのスマホの登録をはずしました")), "スマホの登録をはずしました。")}; }
+  else if(d.active){ const pid = d.active, off = (K.D.people[pid] || {}).active === false;
+    S.ask = {title: off ? "また使えるようにします" : "使わなくします", text: nameOf(pid) + " さんを、" + (off ? "また名前の一覧に出します。" : "名前の一覧から外します。今までの記録は消えません。"), yes: off ? "また使う" : "使わなくする",
+             run:() => done(K.db.ref("people/" + pid + "/active").set(off).then(() => logIt(nameOf(pid) + " さんを" + (off ? "また使うようにしました" : "使わなくしました"))), off ? "また使えるようにしました。" : "使わなくしました。")}; }
+  else if(d.holdel){ const ds = d.holdel, next = Object.assign({}, K.D.hol); delete next[ds];
+    S.ask = {title:"祝日を消します", text:Y + "/" + dl(ds) + "（" + K.D.hol[ds] + "）を祝日から消します。全員ののこりのポイントが変わります。", yes:"消す",
+             run:() => holWrite(next, "祝日を消しました：" + ds, "祝日を消しました。")}; }
+  else if(t.id === "askNo"){ S.ask = null; }
+  else if(t.id === "askYes"){ if(S.ask && S.ask.run) S.ask.run(); return; }
+  else return;
+  render();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if(t.id === "fWho"){ S.fWho = t.value; } else if(t.id === "fMonth"){ S.fMonth = Number(t.value); } else return;
+  S.msg = ""; render();
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if(e.target.id === "loginForm"){ login(); }
+  else if(e.target.id === "addForm"){ addPerson(); }
+  else if(e.target.id === "holForm"){
+    const ds = $("hDate").value, name = $("hName").value.trim();
+    if(!ds || !name || ds.slice(0, 4) !== String(Y)){ say(Y + "年の日付と、祝日の名前を入れてください。", true); render(); return; }
+    const next = Object.assign({}, K.D.hol); next[ds] = name;
+    holWrite(next, "祝日を足しました：" + ds + " " + name, "祝日を足しました。").then(ok => { if(ok) $("holForm").reset(); });
+  }
+});
+
+/* ================== ログイン ================== */
+function login(){
+  const m = $("loginMsg"); m.hidden = true; $("loginBtn").disabled = true;
+  K.auth.signInWithEmailAndPassword($("email").value.trim(), $("pw").value).then(() => { $("pw").value = ""; },
+    () => { m.textContent = "ログインできませんでした。メールとパスワードを確かめてください。"; m.hidden = false; })
+    .then(() => { $("loginBtn").disabled = false; });
+}
+(function boot(){
+  if(!K.hasConfig()){ $("loadText").textContent = "このアプリは、まだ準備中です。"; return; }
+  if(!K.init()){ $("loadText").textContent = "読みこめませんでした。電波を確かめて、開き直してください。"; return; }
+  let started = false;
+  K.auth.onAuthStateChanged(u => {
+    ADMIN = null; $("logout").hidden = true; $("who").textContent = "";
+    if(!u || u.isAnonymous){ show("scLogin"); return; }
+    $("loadText").textContent = "たしかめています…"; show("scLoad");
+    K.db.ref("admins/" + u.uid).once("value").then(s => {
+      $("logout").hidden = false;
+      if(!s.exists()){ $("loadText").textContent = "このログインは、事務所の名簿に入っていません。"; $("who").textContent = u.email || ""; return; }
+      ADMIN = u.email || "事務所"; $("who").textContent = ADMIN;
+      if(!started){ started = true; K.watch(render, "all"); K.watchDevlock(render); }
+      render();
+    }, () => { $("loadText").textContent = "たしかめられませんでした。電波を確かめて、開き直してください。"; });
+  });
+})();
+</script>
+</body>
+</html>

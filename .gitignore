@@ -1,0 +1,4 @@
+# 見本やためしのファイルは入れない
+*.bak
+.DS_Store
+Thumbs.db
