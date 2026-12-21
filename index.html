@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261221k">
+<link rel="stylesheet" href="style.css?v=20261221m">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261221k"></script>
-<script src="core.js?v=20261221k"></script>
+<script src="config.js?v=20261221m"></script>
+<script src="core.js?v=20261221m"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -137,7 +137,8 @@ function showToday(){
   $("todayYear").textContent = d.getFullYear() + "年";
 }
 showToday(); setInterval(showToday, 30000);
-document.addEventListener("visibilitychange", () => { if(!document.hidden) showToday(); });
+document.addEventListener("visibilitychange", () => { if(!document.hidden){ showToday(); K.checkUpdate(() => !S.sel.length && !S.hd && !S.busy && !S.ask); } });
+K.checkUpdate();   /* 開いた時に、新しい版が出ていないか聞く */
 
 /* ---------- いつもの画面 ---------- */
 function say(t, ng){ S.msg = t; S.ng = !!ng; }

@@ -169,7 +169,23 @@ function claimName(pid){
     ref.set({dev:deviceId(), uid, os:deviceOs(), at:TS()}).then(() => ({ok:true}), () => checkName(pid).then(x => x.free ? {ok:false, os:""} : x)));
 }
 
-window.KY = { RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, fmt, esc, hd, today, stamp,
+/* ---------- 新しい版が出ていたら、自動で読みこみ直す ----------
+   スマホやパソコンは、前に読んだ画面を10分ほど覚えている。直したものがすぐ出るように、「今の版」を毎回聞きに行く。
+   APP_V は、この core.js を読みこんだ時の「?v=…」。version.json の v とちがえば、新しい住所（?v=新しい版）で読みこみ直す */
+const APP_V = (() => { const s = (document.currentScript && document.currentScript.src) || ""; const m = /[?&]v=([^&#]+)/.exec(s); return m ? m[1] : ""; })();
+function checkUpdate(canReload){
+  if(!APP_V || typeof fetch !== "function") return;
+  fetch("version.json?t=" + Date.now(), {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(j => {
+    const nv = j && j.v; if(!nv || nv === APP_V) return;
+    let tried = ""; try{ tried = sessionStorage.getItem("kyuka.upd") || ""; }catch(e){}
+    if(tried === nv) return;                              /* 同じ版で2回は読みこみ直さない（くり返しを防ぐ） */
+    if(canReload && !canReload()) return;                 /* 入力のとちゅうなら、今はやめておく */
+    try{ sessionStorage.setItem("kyuka.upd", nv); }catch(e){}
+    location.replace(location.pathname + "?v=" + encodeURIComponent(nv));
+  }).catch(() => {});
+}
+
+window.KY = { APP_V, checkUpdate, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, fmt, esc, hd, today, stamp,
   isHol, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, restOn, workOn, peopleList, sumIn,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
   store, deviceId, deviceOs, myUid, checkName, claimName, HOLIDAYS_BUILTIN,
