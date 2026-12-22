@@ -9,6 +9,7 @@ const RULE = {
   startYear: 2027,          /* 最初の年。今日がこの年より前なら、この年の画面を出す */
   subtractHolidays: true,   /* 祝日の数を、はじめのポイントから引く */
   blockOver: true,          /* のこりより多くは送れない */
+  selfWork: true,           /* 祝日に仕事に出た分を、本人がスマホから送れる。false にすると、事務所だけが入れる形になる（日曜は、いつも事務所だけ） */
   full: 1, half: 0.5        /* 1日と半日のポイント */
 };
 /* 2027年の祝日（内閣府の発表どおり。3/22 は春分の日の振替休日）。データベースに祝日が入っていない年は、ここを使う */
@@ -25,6 +26,8 @@ const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.get
 const dt = ds => new Date(ds + "T00:00:00");
 const isSun = ds => dt(ds).getDay() === 0;
 const dl = ds => { const d = dt(ds); return (d.getMonth() + 1) + "/" + d.getDate() + "（" + WD[d.getDay()] + "）"; };
+/* 「1月10日（日）」の形（何日の何曜日かを、はっきり見せる所で使う） */
+const dlong = ds => { const d = dt(ds); return (d.getMonth() + 1) + "月" + d.getDate() + "日（" + WD[d.getDay()] + "）"; };
 const fmt = n => Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toFixed(1);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hd = a => a === RULE.half ? "半日" : "1日";
@@ -36,13 +39,21 @@ const stamp = ms => { if(!ms) return "…"; const d = new Date(ms); return (d.ge
 /* ================== データ（読みこんだもの） ================== */
 const D = { people:{}, hol:{}, holFromDb:false, rec:{}, devlock:{}, ready:{} };
 
-/* ================== 計算。のこり＝はじめ − 祝日 ＋ 祝日に出た − 使った ================== */
+/* ================== 計算。のこり＝はじめ − 祝日 ＋ 日曜・祝日に出た − 使った ================== */
 const isHol = ds => !!D.hol[ds] && !isSun(ds);                       /* ポイントから引く祝日（日曜と重なる日はのぞく） */
 const holN = () => RULE.subtractHolidays ? Object.keys(D.hol).filter(isHol).length : 0;
 const holIn = m => Object.keys(D.hol).filter(d => isHol(d) && dt(d).getMonth() === m).length;
 const canPick = ds => ds.slice(0, 4) === String(YEAR) && !isSun(ds) && !D.hol[ds];   /* 休みを送れる日 */
-/* その記録が、今の決まりで数えてよいものか（日曜や祝日に「休み」、祝日でない日に「出た」は数えない） */
-const valid = r => r && r.d && (r.k === "work" ? isHol(r.d) : (!D.hol[r.d] && !isSun(r.d)));
+/* カレンダーの赤い日（日曜・祝日）。この日に仕事に出ると、ポイントが増える */
+const isRed = ds => isSun(ds) || !!D.hol[ds];
+const redName = ds => isSun(ds) ? "日曜" : "祝日";
+/* 事務所が入れた記録か（「送った人」が事務所）。本人のスマホからは取り消せない */
+const OFFICE = "事務所";
+const byOffice = r => !!r && r.by === OFFICE;
+/* その記録が、今の決まりで数えてよいものか。
+   「休み」は、日曜でも祝日でもない日だけ。
+   「出た」は、事務所が入れたものなら日曜でも祝日でも数える。本人が送ったものは、祝日だけ数える（日曜は、事務所だけが入れる決まり） */
+const valid = r => r && r.d && (r.k === "work" ? (byOffice(r) ? isRed(r.d) : isHol(r.d)) : (!D.hol[r.d] && !isSun(r.d)));
 const live = r => valid(r) && !r.x;
 const listOf = (recs) => Object.keys(recs || {}).map(id => Object.assign({id}, recs[id]));
 const recsOf = pid => listOf(D.rec[pid]).map(r => Object.assign(r, {pid}));
@@ -51,6 +62,12 @@ const startOf = pid => { const p = D.people[pid], v = p && p.start && p.start[YE
 const usedOf = (pid, m) => sumIn(recsOf(pid), "rest", m);
 const backOf = (pid, m) => sumIn(recsOf(pid), "work", m);
 const remainOf = pid => { const s = startOf(pid); return s == null ? null : s - holN() + backOf(pid) - usedOf(pid); };
+/* スマホの大きい数字の分け方。base＝ふつうののこり、plus＝日曜・祝日に出て増えた分、total＝合わせた数（＝remainOf）。
+   休みを使うと base から先にへる。base が 0 になったら plus がへる。増えた分がない時・はじめが未入力の時は null */
+const splitOf = pid => { const re = remainOf(pid), bk = backOf(pid); if(re == null || !(bk > 0)) return null;
+  const base = Math.max(0, re - bk), plus = re - base; return plus > 0 ? {base, plus, total: re} : null; };
+/* その人が日曜・祝日に出た日（取り消していないもの）。日付の新しい順 */
+const workDays = pid => recsOf(pid).filter(r => r.k === "work" && live(r)).sort((a, b) => b.d.localeCompare(a.d));
 const restOn = (pid, ds) => recsOf(pid).find(r => r.d === ds && r.k === "rest" && live(r));
 const workOn = (pid, ds) => recsOf(pid).find(r => r.d === ds && r.k === "work" && live(r));
 /* 使っている人を、並び順 → 名前の順に */
@@ -122,19 +139,25 @@ function sendRest(pid, dates, amt, by, dev){
     return db.ref("rec/" + YEAR + "/" + pid).update(up).then(() => ({pts, remain: remain - pts}));
   });
 }
-/* 祝日に仕事に出た分を送る（ポイントが戻る） */
-function sendWork(pid, d, amt, by, dev){
+/* 日曜・祝日に仕事に出た分を入れる（ポイントが増える）。
+   office が true ＝ 事務所が入れる（日曜でも祝日でもよい）。false ＝ 本人がスマホから送る（祝日だけ） */
+function sendWork(pid, d, amt, by, dev, office){
   const p = D.people[pid];
   if(!p) return Promise.reject(err("noperson", "名前が見つかりません。"));
-  if(!isHol(d)) return Promise.reject(err("baddate", "祝日ではありません。"));
-  if(d > today()) return Promise.reject(err("future", "まだ来ていない祝日です。出たあとで送ります。"));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || ymd(dt(d)) !== d || d.slice(0, 4) !== String(YEAR)) return Promise.reject(err("baddate", YEAR + "年の日付を入れてください。"));
+  if(amt !== RULE.full && amt !== RULE.half) return Promise.reject(err("badamt", "1日か半日をえらんでください。"));
+  if(office ? !isRed(d) : !isHol(d)) return Promise.reject(err("baddate", office ? dlong(d) + " は、日曜でも祝日でもありません。" : "祝日ではありません。"));
+  if(!office && !RULE.selfWork) return Promise.reject(err("office", "祝日に出た分は、事務所が入れます。"));
+  if(d > today()) return Promise.reject(err("future", office ? "まだ来ていない日です。出たあとで入れます。" : "まだ来ていない祝日です。出たあとで送ります。"));
   return freshRecs(pid).then(list => {
-    if(list.some(r => r.d === d && r.k === "work" && live(r))) throw err("dup", dl(d) + " は、もう送ってあります。");
-    const cur = {}, up = {}; list.forEach(r => { cur[r.id] = r; });
-    up[nextKey(cur, d, "work")] = {d, amt, k:"work", at:TS(), by, dev, name:p.name};
+    if(list.some(r => r.d === d && r.k === "work" && live(r))) throw err("dup", dl(d) + " は、もう" + (office ? "入っています。" : "送ってあります。"));
+    const cur = {}, up = {}, rec = {d, amt, k:"work", at:TS(), by, name:p.name}; list.forEach(r => { cur[r.id] = r; });
+    if(dev) rec.dev = dev;
+    up[nextKey(cur, d, "work")] = rec;
     return db.ref("rec/" + YEAR + "/" + pid).update(up);
   });
 }
+
 /* 取り消す。記録は消さずに「いつ・だれが」を足す */
 function cancelRec(pid, rid, by){ return db.ref("rec/" + YEAR + "/" + pid + "/" + rid + "/x").set({at:TS(), by}); }
 
@@ -185,8 +208,9 @@ function checkUpdate(canReload){
   }).catch(() => {});
 }
 
-window.KY = { APP_V, checkUpdate, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, fmt, esc, hd, today, stamp,
-  isHol, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, restOn, workOn, peopleList, sumIn,
+window.KY = { APP_V, checkUpdate, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+  isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
+  OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
   store, deviceId, deviceOs, myUid, checkName, claimName, HOLIDAYS_BUILTIN,
   get db(){ return db; }, get auth(){ return auth; } };
