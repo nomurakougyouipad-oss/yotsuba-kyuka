@@ -9,7 +9,8 @@ const RULE = {
   startYear: 2027,          /* 最初の年。今日がこの年より前なら、この年の画面を出す */
   subtractHolidays: true,   /* 祝日の数を、はじめのポイントから引く */
   blockOver: true,          /* のこりより多くは送れない */
-  selfWork: true,           /* 祝日に仕事に出た分を、本人がスマホから送れる。false にすると、事務所だけが入れる形になる（日曜は、いつも事務所だけ） */
+  selfWork: false,          /* 日曜・祝日に仕事に出た分は、事務所だけが入れる（2026-12-23 k さん：日報とつながないので、本人が押す形はやめた。
+                               事務員さんが日報を見て入れる）。true にすると、祝日だけは本人もスマホから送れる形に戻る（日曜は、いつも事務所だけ） */
   full: 1, half: 0.5        /* 1日と半日のポイント */
 };
 /* 2027年の祝日（内閣府の発表どおり。3/22 は春分の日の振替休日）。データベースに祝日が入っていない年は、ここを使う */
@@ -52,8 +53,9 @@ const OFFICE = "事務所";
 const byOffice = r => !!r && r.by === OFFICE;
 /* その記録が、今の決まりで数えてよいものか。
    「休み」は、日曜でも祝日でもない日だけ。
-   「出た」は、事務所が入れたものなら日曜でも祝日でも数える。本人が送ったものは、祝日だけ数える（日曜は、事務所だけが入れる決まり） */
-const valid = r => r && r.d && (r.k === "work" ? (byOffice(r) ? isRed(r.d) : isHol(r.d)) : (!D.hol[r.d] && !isSun(r.d)));
+   「出た」は、事務所が入れたものだけ数える（日曜でも祝日でも）。
+   本人が送ったものは、RULE.selfWork が true の時だけ、祝日の分を数える（今は false なので、数えない） */
+const valid = r => r && r.d && (r.k === "work" ? (byOffice(r) ? isRed(r.d) : RULE.selfWork && isHol(r.d)) : (!D.hol[r.d] && !isSun(r.d)));
 const live = r => valid(r) && !r.x;
 const listOf = (recs) => Object.keys(recs || {}).map(id => Object.assign({id}, recs[id]));
 const recsOf = pid => listOf(D.rec[pid]).map(r => Object.assign(r, {pid}));
