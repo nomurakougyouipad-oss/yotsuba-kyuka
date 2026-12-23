@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223f">
+<link rel="stylesheet" href="style.css?v=20261223g">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261223f"></script>
-<script src="core.js?v=20261223f"></script>
+<script src="config.js?v=20261223g"></script>
+<script src="core.js?v=20261223g"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -63,6 +63,8 @@
     </div>
     <div class="sum" id="sumText" hidden></div>
     <div class="of" id="ofText"></div>
+    <!-- 有給の数（月ごとの最低出勤日数が12か月ぶん入っている時だけ出る） -->
+    <div class="ykline" id="ykText" hidden></div>
     <div class="bar" id="bar" role="img"><i></i></div>
     <div class="wbox" id="workBox" hidden><div class="lb">日曜・祝日に出た日</div><ul class="wlist" id="workList"></ul></div>
   </div>
@@ -186,8 +188,15 @@ function render(){
   $("calTitle").textContent = Y + "年 " + (S.m + 1) + "月";
   /* この月の最低出勤日数と、今の予定。
      予定＝出勤できる日（日曜・祝日をのぞいた日）− 送ってある休み ＋ 日曜・祝日に出た日。最低より少ない時は、色を変えて知らせる（送ることは止めない） */
-  const planOf = (m0, extra) => K.workableIn(m0 + 1) - K.usedOf(ME, m0) + K.backOf(ME, m0) - (extra || 0);
-  const mn = K.minOf(S.m + 1), plNow = planOf(S.m, 0);
+  /* so＝休みの振り分け（会社の休み／有給）。12か月ぶんの最低出勤日数が入っている時だけ動く。
+     振り分けがある時は、有給で休む日は「出勤した日」に数える（事務員さんの決まり）。なので、予定からは「会社の休み」の分だけを引く */
+  const so = K.sortRests(ME);
+  const planOf = (m0, extra, soX) => soX ? K.workableIn(m0 + 1) - soX.byM[m0].co - soX.byM[m0].ov + K.backOf(ME, m0)
+                                         : K.workableIn(m0 + 1) - K.usedOf(ME, m0) + K.backOf(ME, m0) - (extra || 0);
+  $("ykText").hidden = !so;
+  $("ykText").innerHTML = !so ? "" : so.pdLeft == null ? "有給：<b>" + fmt(so.pd) + "</b>日 使いました"
+    : "有給：のこり <b>" + fmt(so.pdLeft) + "</b>日" + (so.pd ? "（" + fmt(so.pd) + "日 使いました）" : "");
+  const mn = K.minOf(S.m + 1), plNow = planOf(S.m, 0, so);
   $("minLine").hidden = mn == null;
   $("minLine").innerHTML = mn == null ? "" : (S.m + 1) + "月は、最低 <b>" + mn + "日</b> 出勤します" +
     '<span class="plan' + (plNow < mn ? " ngp" : "") + '">今の予定：' + fmt(plNow) + "日" + (plNow < mn ? "（" + fmt(mn - plNow) + "日 足りません）" : "") + "</span>";
@@ -198,8 +207,9 @@ function render(){
   for(let d = 1; d <= n; d++){
     const ds = Y + "-" + K.pad(S.m + 1) + "-" + K.pad(d), sun = K.isSun(ds), hol = K.D.hol[ds], hh = K.isHol(ds), rec = K.restOn(ME, ds), wk = K.workOn(ME, ds), sel = S.sel.indexOf(ds) >= 0;
     const cls = "day" + (sun || hol ? " r" : "") + (sun ? " off" : "") + (wk ? " wk" : hh ? " hol" : "") + (rec ? " on" : "") + (sel ? " sel" : "") + (ds === S.hd ? " ask" : "") + (ds === TODAY ? " today" : "");
-    const tag = rec ? (rec.amt === K.RULE.half ? "半日" : "休み") : wk ? "出た" : sel ? "えらび" : hol ? "祝日" : "";
-    const lab = (S.m + 1) + "月" + d + "日 " + K.WD[K.dt(ds).getDay()] + "曜" + (hol ? " " + hol : "") + (rec ? " 送ってある休み" : wk ? " 仕事に出た日" : sel ? " えらんだ日" : sun ? " 休み" : "");
+    const ykAll = rec && so && so.by[rec.id] && so.by[rec.id].pd === rec.amt;      /* その休みが、まるごと有給か */
+    const tag = rec ? (ykAll ? (rec.amt === K.RULE.half ? "半有給" : "有給") : rec.amt === K.RULE.half ? "半日" : "休み") : wk ? "出た" : sel ? "えらび" : hol ? "祝日" : "";
+    const lab = (S.m + 1) + "月" + d + "日 " + K.WD[K.dt(ds).getDay()] + "曜" + (hol ? " " + hol : "") + (rec ? (ykAll ? " 送ってある休み（有給）" : " 送ってある休み") : wk ? " 仕事に出た日" : sel ? " えらんだ日" : sun ? " 休み" : "");
     h += '<button type="button" class="' + cls + '" data-d="' + ds + '"' + (sun ? " disabled" : "") + ' aria-label="' + esc(lab) + '"' + (hol ? ' title="' + esc(hol) + '"' : "") + '>' +
          '<span class="dn">' + d + '</span><span class="dt">' + tag + '</span></button>';
   }
@@ -210,8 +220,16 @@ function render(){
   /* えらんだ休みを送ると、最低出勤日数より少なくなる月があれば、知らせる（月をまたいでえらんだ時は、月ごとに）。送ることはできる */
   const shortNote = list => {
     const byM = {}; list.forEach(d => { const m0 = K.dt(d).getMonth(); byM[m0] = (byM[m0] || 0) + S.amt; });
-    const out = Object.keys(byM).map(Number).sort((a, b) => a - b).map(m0 => { const mi = K.minOf(m0 + 1), pl = planOf(m0, byM[m0]); return mi != null && pl < mi ? (m0 + 1) + "月の出勤が <b>" + fmt(pl) + "日</b> になります（最低は " + mi + "日）。" : ""; }).filter(Boolean);
-    return out.length ? '<p class="shortp" id="shortP">' + out.join("<br>") + "<br>このまま送ることもできます。</p>" : "";
+    const soSel = so ? K.sortRests(ME, list.map(d => ({d, amt:S.amt}))) : null;       /* えらんだ日を送ったら、振り分けがどうなるか */
+    const out = Object.keys(byM).map(Number).sort((a, b) => a - b).map(m0 => { const mi = K.minOf(m0 + 1), pl = planOf(m0, byM[m0], soSel); return mi != null && pl < mi && pl < planOf(m0, 0, so) ? (m0 + 1) + "月の出勤が <b>" + fmt(pl) + "日</b> になります（最低は " + mi + "日）。" : ""; }).filter(Boolean);
+    /* 有給を使うことになる時は、送る前に見せる（本人が分かって送る）。会社の休みも有給も足りない時は、事務所に聞くように言う */
+    const dPd = soSel ? soSel.pd - so.pd : 0, dOv = soSel ? soSel.ov - so.ov : 0;
+    /* 有給になる日（前の日をあとから足すと、もう送ってある後ろの日が有給に変わることがある。それも、送る前にここで見せる） */
+    const ups = dPd > 0 ? K.paidUp(so, soSel) : [];
+    const upTxt = ups.slice(0, 4).map(u => K.dlong(u.d) + (u.pd < 1 ? "の半日" : "")).join("、") + (ups.length > 4 ? " ほか" + (ups.length - 4) + "日" : "");
+    return (dPd > 0 ? '<p class="ykp" id="ykP">この休みを送ると、有給を <b>' + fmt(dPd) + '日</b> 使います。<br>有給になる日：' + upTxt + (soSel.pdLeft == null ? "" : "<br>有給は、のこり " + fmt(so.pdLeft) + "日 から " + fmt(soSel.pdLeft) + "日 になります。") + '</p>' : "") +
+      (dOv > 0 ? '<p class="shortp" id="ovP">会社の休みも有給も、<b>' + fmt(dOv) + '日</b>ぶん足りません。送る前に、事務所に聞いてください。</p>' : "") +
+      (out.length ? '<p class="shortp" id="shortP">' + out.join("<br>") + "<br>このまま送ることもできます。</p>" : "");
   };
   let ph;
   if(S.hd){
@@ -240,8 +258,10 @@ function render(){
   const mine = K.recsOf(ME).filter(K.valid).sort((a, b) => b.d.localeCompare(a.d) || (b.at || 0) - (a.at || 0));
   const showN = S.more ? mine : mine.slice(0, 6);
   $("logTitle").textContent = "記録（" + mine.length + "件）";
+  /* 有給として数えた休みには「有給」の印（半分だけの時は「有給 0.5」） */
+  const ykTag = r => { const it = so && !r.x && r.k === "rest" ? so.by[r.id] : null; return it && it.pd > 0 ? '<span class="ykt">有給' + (it.pd < r.amt ? " " + fmt(it.pd) : "") + '</span>' : ""; };
   $("myList").innerHTML = (mine.length ? showN.map(r =>
-    '<li' + (r.x ? ' class="x"' : "") + '><span class="t">' + dl(r.d) + '　' + (r.k === "work" ? K.redName(r.d) + "に出た " + hd(r.amt) + "　＋" : hd(r.amt) + "　−") + fmt(r.amt) +
+    '<li' + (r.x ? ' class="x"' : "") + '><span class="t">' + dl(r.d) + '　' + (r.k === "work" ? K.redName(r.d) + "に出た " + hd(r.amt) + "　＋" : hd(r.amt) + "　−") + fmt(r.amt) + ykTag(r) +
     '<small>' + (K.byOffice(r) ? "事務所が入れた日 " : "送った日 ") + K.stamp(r.at) + (r.x ? '　／　取り消した日 ' + K.stamp(r.x.at) + (r.x.by && r.x.by !== r.by ? "（" + esc(r.x.by) + "）" : "") : "") + '</small></span>' +
     /* 事務所が入れた「出た」は、本人のスマホからは取り消せない（ちがう時は事務所に言う） */
     (r.x ? '<span class="tag">取り消し</span>' : K.byOffice(r) ? "" : '<button type="button" class="sm" data-cancel="' + esc(r.id) + '"' + dis + '>取り消す</button>') + '</li>').join("")

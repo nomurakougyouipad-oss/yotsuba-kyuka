@@ -232,3 +232,10 @@ table.npt td:nth-child(2){width:24%}
 .minline .plan.ngp{color:var(--no);font-weight:700}
 .shortp{margin:0;padding:8px 12px;border-radius:10px;background:var(--no-bg);color:var(--no);font-size:15px;font-weight:700;line-height:1.5}
 .shortp b{font-size:17px}
+
+/* ===== 有給の印（休みの振り分け） ===== */
+.ykline{margin-top:4px;font-size:15px;color:var(--ink)}
+.ykline b{font-size:19px;color:var(--green);font-variant-numeric:tabular-nums}
+.ykt{display:inline-block;margin-left:8px;padding:0 8px;border-radius:999px;border:1.5px solid var(--green);color:var(--green);font-size:13px;font-weight:700;line-height:1.5;vertical-align:1px}
+.ykp{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:15px;font-weight:700;line-height:1.5;border:1.5px solid var(--green)}
+.ykp b{font-size:17px;color:var(--green)}

@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223f">
+<link rel="stylesheet" href="style.css?v=20261223g">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261223f"></script>
-<script src="core.js?v=20261223f"></script>
+<script src="config.js?v=20261223g"></script>
+<script src="core.js?v=20261223g"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -53,8 +53,9 @@
   <div class="ask" id="ask" hidden></div>
 
   <div id="pList">
-    <div class="tw stick"><table><thead><tr><th>名前</th><th>はじめ</th><th>祝日</th><th>日・祝に出た</th><th>使った</th><th>のこり</th><th>今月使った</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
+    <div class="tw stick"><table><thead><tr><th>名前</th><th>はじめ</th><th>祝日</th><th>日・祝に出た</th><th>使った</th><th>のこり</th><th>今月使った</th><th>有給 使った</th><th>有給 のこり</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
     <p class="hint" id="listNote"></p>
+    <p class="hint ngt" id="ykWarn" hidden></p>
   </div>
 
   <div id="pMonth" hidden>
@@ -168,12 +169,27 @@ function render(){
   const P = K.peopleList(), tm = new Date().getFullYear() === Y ? new Date().getMonth() : 0, hn = K.holN();
 
   /* 一覧 */
+  /* ポイントの数と、有給の数が合っているか：「はじめ − 祝日」＝「会社の休み（1年）＋ 有給の日数」のはず。合わない人を知らせる */
+  const qy = K.minAll() ? K.quotaYear() : null;
+  const odd = qy == null ? [] : P.filter(p => { const st = K.startOf(p.id), pd = K.paidOf(p.id); return st != null && pd != null && st - hn !== qy + pd; });
+  $("ykWarn").hidden = !odd.length;
+  $("ykWarn").textContent = odd.length ? "数が合わない人が " + odd.length + "名います：" + odd.slice(0, 6).map(p => p.name).join("、") + (odd.length > 6 ? " ほか" : "") +
+    "。「はじめ − 祝日」が、「会社の休み " + qy + "日 ＋ 有給の日数」と同じになっていません。「メンバー」で、はじめのポイントか有給の日数を確かめてください。" : "";
+  /* 有給の列：休みの振り分け（会社の休み／有給）から出す。月ごとの最低出勤日数が12か月ぶん入っていない時は「−」 */
+  SOC = {};
+  const ykCells = p => { const so = soOf(p.id); if(!so) return '<td>−</td><td>−</td>';
+    const f5 = K.five(so);
+    /* 印を先、数字を後ろに置く（数字の右はしを、たてにそろえるため） */
+    return '<td>' + (f5 > 0 ? '<span class="tag" title="有給が10日以上ある人は、年に5日は有給で休む決まりです">年5日まで あと' + fmt(f5) + '</span> ' : "") + fmt(so.pd) + '</td><td>' +
+      (so.ov > 0 ? '<span class="tag" title="会社の休みも有給も足りない分です。先の月の休みを先に使っています">足りない ' + fmt(so.ov) + '</span> ' : "") + (so.pdLeft == null ? '<span class="tag">日数が未入力</span>' : fmt(so.pdLeft)) + '</td>'; };
   $("listBody").innerHTML = P.length ? P.map(p => { const st = K.startOf(p.id), bk = K.backOf(p.id);
     return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>−' + hn + '</td><td' + (bk ? ' class="pl"' : "") + '>' + (bk ? "＋" + fmt(bk) : "0") +
-      '</td><td>' + (K.usedOf(p.id) ? "−" + fmt(K.usedOf(p.id)) : "0") + '</td><td class="b">' + (st == null ? "−" : fmt(K.remainOf(p.id))) + '</td><td>' + fmt(K.usedOf(p.id, tm)) +
-      '</td><td><button type="button" class="sm" data-rec="' + esc(p.id) + '">記録を見る</button></td></tr>'; }).join("")
-    : '<tr><td colspan="8" class="z">まだ、メンバーが入っていません。「メンバー」で人を足してください。</td></tr>';
-  $("listNote").textContent = "のこり ＝ はじめ − 祝日 ＋ 日曜・祝日に出た − 使った。日曜・祝日に出た分は、「記録」で入れます。" + Y + "年の祝日は " + hn + " です。「今月」は " + (tm + 1) + "月です。これから休む日の分も、送った時にへらして数えています。";
+      '</td><td>' + (K.usedOf(p.id) ? "−" + fmt(K.usedOf(p.id)) : "0") + '</td><td class="b">' + (st == null ? "−" : fmt(K.remainOf(p.id))) + '</td><td>' + fmt(K.usedOf(p.id, tm)) + '</td>' + ykCells(p) +
+      '<td><button type="button" class="sm" data-rec="' + esc(p.id) + '">記録を見る</button></td></tr>'; }).join("")
+    : '<tr><td colspan="10" class="z">まだ、メンバーが入っていません。「メンバー」で人を足してください。</td></tr>';
+  $("listNote").textContent = "のこり ＝ はじめ − 祝日 ＋ 日曜・祝日に出た − 使った。日曜・祝日に出た分は、「記録」で入れます。" + Y + "年の祝日は " + hn + " です。「今月」は " + (tm + 1) + "月です。これから休む日の分も、送った時にへらして数えています。" +
+    (K.minAll() ? "　有給の数は、決まりどおりに自動で分けています（月ごとの会社の休みの数までは会社の休み、こえた分が有給。使わなかった会社の休みは次の月へ）。「年5日まで あと」は、1月〜12月で数えた目安です（本当は、有給をもらった日から1年で数えます）。"
+                : "　有給の列は、「祝日・出勤日数」で12か月ぶんの最低出勤日数を入れると出ます。");
 
   /* 月ごとの集計 */
   const M12 = Array.from({length:12}, (_, i) => i);
@@ -206,7 +222,7 @@ function render(){
   const rows = logRows();
   const sumK = k => rows.filter(r => !r.x && r.k === k).reduce((a, r) => a + r.amt, 0);
   $("logCount").textContent = rows.length + "件　／　使った " + fmt(sumK("rest")) + "　／　日曜・祝日に出て増えた " + fmt(sumK("work")) + "（取り消しは数えません）";
-  $("logBody").innerHTML = rows.length ? rows.map(r => '<tr' + (r.x ? ' class="x"' : "") + '><td>' + Y + "/" + dl(r.d) + '</td><td>' + esc(nameOf(r.pid)) + '</td><td>' + (r.k === "work" ? K.redName(r.d) + "に出た " : "休み ") + hd(r.amt) +
+  $("logBody").innerHTML = rows.length ? rows.map(r => '<tr' + (r.x ? ' class="x"' : "") + '><td>' + Y + "/" + dl(r.d) + '</td><td>' + esc(nameOf(r.pid)) + '</td><td>' + (r.k === "work" ? K.redName(r.d) + "に出た " : "休み ") + hd(r.amt) + ykOf(r).tag +
     '</td><td' + (r.k === "work" && !r.x ? ' class="pl"' : "") + '>' + (r.x ? "0" : (r.k === "work" ? "＋" : "−") + fmt(r.amt)) + '</td><td>' + K.stamp(r.at) + (K.byOffice(r) ? "（事務所）" : "") + '</td><td>' +
     (r.x ? '<span class="tag">取り消し</span> ' + K.stamp(r.x.at) + '（' + esc(r.x.by || "") + '）' : "有効") + '</td><td>' +
     (r.x ? "" : '<button type="button" class="sm" data-cancel="' + esc(r.pid) + '|' + esc(r.id) + '">取り消す</button>') + '</td></tr>').join("")
@@ -238,7 +254,7 @@ function render(){
     $("mw" + m).textContent = "出勤できる日 " + K.workableIn(m) + "日";
   }
   $("minGo").disabled = S.busy;
-  $("minNote").textContent = Y + "年の、月ごとの「最低これだけは出勤する」日数です（会社の年間休日カレンダーの数）。入れると、スマホのカレンダーの上に出ます。空のままの月は、スマホに出ません。「出勤できる日」は、日曜と祝日をのぞいた日の数です。";
+  $("minNote").textContent = Y + "年の、月ごとの「最低これだけは出勤する」日数です（会社の年間休日カレンダーの数）。入れると、スマホのカレンダーの上に出ます。空のままの月は、スマホに出ません。「出勤できる日」は、日曜と祝日をのぞいた日の数です。12か月ぶんを入れると、休みを「会社の休み」と「有給」に自動で分けます（月ごとに、出勤できる日 − 最低出勤日数 までが会社の休み。こえた分が有給）。";
   minSum();
   $("holNote").textContent = Y + "年の祝日です。日曜と重なる祝日は、ポイントから引きません。" + (K.D.holFromDb ? "" : "（今は、アプリに入っている祝日を使っています。足したり消したりすると、データベースに入ります。）");
   const hs = Object.keys(K.D.hol).sort();
@@ -249,6 +265,20 @@ const daysOf = m => { const n = new Date(Y, m + 1, 0).getDate(); return Array.fr
 function cellOf(pid, ds){
   const r = K.restOn(pid, ds), w = K.workOn(pid, ds);
   return r ? {cls: r.amt === K.RULE.half ? "hf" : "f", t: r.amt === K.RULE.half ? "半" : "休"} : w ? {cls:"wk", t:"出"} : K.isHol(ds) ? {cls:"g", t:"祝"} : K.isSun(ds) ? {cls:"g", t:""} : {cls:"", t:""};
+}
+/* 何かを変える前に見る：その人の休みで、有給に変わる日があれば、文にして返す（なければ ""） */
+function ykAfter(pid, opt){
+  const b = K.sortRests(pid), a = K.sortRests(pid, null, opt); if(!b || !a) return "";
+  const ups = K.paidUp(b, a); if(!ups.length) return "";
+  return "　※ 会社の休みがへるので、" + ups.slice(0, 4).map(u => dl(u.d) + (u.pd < 1 ? "の半日" : "")).join("、") + (ups.length > 4 ? " ほか" : "") + " の休みが、有給に変わります。";
+}
+/* その記録のうち、有給として数えた日数（振り分けがない時・取り消した記録・「出た」は 0）。tag＝表に出す印 */
+let SOC = {};                       /* render() のはじめと、Excel を出す時に、空にする */
+const soOf = pid => (pid in SOC) ? SOC[pid] : (SOC[pid] = K.sortRests(pid));
+function ykOf(r){
+  if(r.x || r.k !== "rest") return {pd:0, tag:""};
+  const so = soOf(r.pid), it = so && so.by[r.id], pd = it ? it.pd : 0;
+  return {pd, ov: it ? it.ov : 0, tag: pd > 0 ? ' <span class="ykt">有給' + (pd < r.amt ? " " + fmt(pd) : "") + '</span>' : ""};
 }
 function logRows(){
   return allRecs().filter(r => (!S.fWho || r.pid === S.fWho) && (!S.fMonth || K.dt(r.d).getMonth() + 1 === S.fMonth))
@@ -437,7 +467,8 @@ function bulkGo(){
 /* 月ごとの最低出勤日数：今の入力の合計を出す */
 function minSum(){
   let sum = 0, n = 0; for(let m = 1; m <= 12; m++){ const v = Number($("mn" + m).value); if($("mn" + m).value !== "" && v > 0){ sum += v; n++; } }
-  $("minSum").textContent = n ? "入れた月：" + n + "か月　合計 " + sum + "日" + (n === 12 ? "（1年ぶん）" : "") : "";
+  let free = 0; for(let m = 1; m <= 12; m++){ const v = Number($("mn" + m).value); if(v > 0) free += Math.max(0, K.workableIn(m) - v); }
+  $("minSum").textContent = n ? "入れた月：" + n + "か月　合計 " + sum + "日" + (n === 12 ? "（1年ぶん）　この数だと、会社の休み（日曜・祝日のほか）は、1年で " + free + "日です" : "") : "";
 }
 function saveMin(){
   const obj = {}, said = [];
@@ -448,8 +479,17 @@ function saveMin(){
     if(v > w){ say(m + "月は、日曜と祝日をのぞくと " + w + "日です。" + v + "日は入れられません。", true); render(); return; }
     obj[K.mKey(m)] = v; said.push(m + "月" + v);
   }
-  done(K.setMinDays(obj).then(() => logIt(said.length ? "月ごとの最低出勤日数を入れました：" + said.join("、") : "月ごとの最低出勤日数を、全部空にしました")),
+  const go = () => done(K.setMinDays(obj).then(() => logIt(said.length ? "月ごとの最低出勤日数を入れました：" + said.join("、") : "月ごとの最低出勤日数を、全部空にしました")),
        said.length ? "出勤日数を保存しました。スマホのカレンダーの上に出ます。" : "出勤日数を、全部空にしました。").then(ok => { if(ok){ S.minDirty = false; render(); } });
+  /* もう送ってある休みの「会社の休み／有給」が、この保存で変わる人を数える。変わる時は、保存する前にたしかめる */
+  let up = 0, down = 0, on = 0;
+  K.peopleList(true).forEach(p => { const b = K.sortRests(p.id), a = K.sortRests(p.id, null, {min:obj});
+    if(!b && a && a.pd > 0) on++; else if(b && a && a.pd > b.pd) up++; else if(b && ((a && a.pd < b.pd) || (!a && b.pd > 0))) down++; });
+  if(!up && !down && !on){ go(); return; }
+  S.ask = {title:"もう送ってある休みの分け方が変わります", yes:"保存する", run:go,
+    text:(on ? "12か月ぶんがそろうので、もう送ってある休みも「会社の休み」と「有給」に分かれます（有給になる休みがある人：" + on + "名）。" : "") +
+         (up ? "有給の日数が増える人：" + up + "名。" : "") + (down ? "有給の日数がへる人：" + down + "名。" : "") + "本人のスマホにも、新しい分け方で出ます。保存しますか？"};
+  render();
 }
 function holWrite(next, what, okText){
   return done(K.db.ref("holidays/" + Y).set(next).then(() => logIt(what)), okText);
@@ -469,12 +509,19 @@ function toExcel(){
     aoa.forEach(r => r.forEach((v, i) => { w[i] = Math.max(w[i] || 0, wlen(v)); }));
     ws["!cols"] = w.map(n => ({wch: Math.min(40, Math.max(4, n + 2))}));
     XLSX.utils.book_append_sheet(wb, ws, name); };
-  add("一覧", [["名前","はじめ","祝日","日曜・祝日に出た","使った","のこり"]].concat(P.map(p => [p.name, K.startOf(p.id), -hn, K.backOf(p.id), 0 - K.usedOf(p.id) || 0, K.remainOf(p.id)])));
+  const yk = K.minAll();   /* 休みの振り分け（会社の休み／有給）が動いているか */
+  SOC = {};
+  add("一覧", [["名前","はじめ","祝日","日曜・祝日に出た","使った","のこり"].concat(yk ? ["有給の日数","有給 使った","有給 のこり","会社の休み 使った"] : [])].concat(P.map(p => { const so = yk ? soOf(p.id) : null;
+    return [p.name, K.startOf(p.id), -hn, K.backOf(p.id), 0 - K.usedOf(p.id) || 0, K.remainOf(p.id)].concat(so ? [so.paid, so.pd, so.pdLeft, so.co] : []); })));
   add("月ごとの集計", [["名前"].concat(M12.map(i => (i + 1) + "月"), ["合計"])].concat(P.map(p => [p.name].concat(M12.map(i => K.usedOf(p.id, i)), [K.usedOf(p.id)])), [["祝日（全員）"].concat(M12.map(i => K.holIn(i)), [hn])]));
   (mon ? [mon - 1] : M12).forEach(i => { const days = daysOf(i);
     add((i + 1) + "月の日ごと", [["名前"].concat(days.map(ds => K.dt(ds).getDate() + K.WD[K.dt(ds).getDay()]), ["計"])].concat(P.map(p => [p.name].concat(days.map(ds => cellOf(p.id, ds).t), [K.usedOf(p.id, i)])))); });
-  add("記録", [["日付","曜日","名前","内容","ポイント","送った日と時間","送った人","今のようす","取り消した日と時間","取り消した人"]].concat(logRows().map(r =>
-    [r.d, K.WD[K.dt(r.d).getDay()], nameOf(r.pid), (r.k === "work" ? K.redName(r.d) + "に出た " : "休み ") + hd(r.amt), r.x ? 0 : (r.k === "work" ? r.amt : -r.amt), K.stamp(r.at), r.by || "", r.x ? "取り消し" : "有効", r.x ? K.stamp(r.x.at) : "", r.x ? (r.x.by || "") : ""])));
+  add("記録", [["日付","曜日","名前","内容","ポイント","送った日と時間","送った人","今のようす","取り消した日と時間","取り消した人"].concat(yk ? ["うち有給（日）"] : [])].concat(logRows().map(r =>
+    [r.d, K.WD[K.dt(r.d).getDay()], nameOf(r.pid), (r.k === "work" ? K.redName(r.d) + "に出た " : "休み ") + hd(r.amt), r.x ? 0 : (r.k === "work" ? r.amt : -r.amt), K.stamp(r.at), r.by || "", r.x ? "取り消し" : "有効", r.x ? K.stamp(r.x.at) : "", r.x ? (r.x.by || "") : ""].concat(yk ? [ykOf(r).pd] : []))));
+  /* 有給の帳面：一人ずつ、有給の日数・とった日・とった日数・のこり。人や月でしぼっていても、1年ぶんを出す（帳面は1年で見る物なので）。
+     「もらった日（基準日）」は、アプリでは分からないので、空けてある。事務所で書き入れる */
+  if(yk) add("有給の帳面", [["名前","もらった日（基準日）","有給の日数","とった日数","のこり","年5日まで あと","とった日（半日は「半」）"]].concat(P.map(p => { const so = soOf(p.id);
+    return [p.name, "", so.paid, so.pd, so.pdLeft, K.five(so), so.list.filter(i => i.pd > 0).map(i => dl(i.d) + (i.pd < 1 ? "半" : "")).join("、")]; })));
   const wname = who ? nameOf(who) : "";
   XLSX.writeFile(wb, "休みポイント_" + Y + "年" + (who ? "_" + wname.replace(/[\\/:*?"<>|]/g, "_") : "") + (mon ? "_" + mon + "月" : "") + ".xlsx");
   say("Excelを出しました。" + (who ? "「" + wname + "」さんの分だけが入っています。" : "全員の分が入っています。") +
@@ -500,7 +547,7 @@ document.addEventListener("click", e => {
   else if(t.id === "bulkStop"){ S.bulk = null; }
   else if(t.id === "bulkGo"){ bulkGo(); return; }
   else if(d.cancel){ const [pid, rid] = d.cancel.split("|"), r = K.recsOf(pid).find(x => x.id === rid); if(!r) return;
-    S.ask = {title:"この記録を取り消します", text:nameOf(pid) + " さんの " + dl(r.d) + "（" + (r.k === "work" ? K.redName(r.d) + "に出た" : "休み") + " " + hd(r.amt) + "）を取り消します。記録は消えずにのこります。", yes:"取り消す",
+    S.ask = {title:"この記録を取り消します", text:nameOf(pid) + " さんの " + dl(r.d) + "（" + (r.k === "work" ? K.redName(r.d) + "に出た" : "休み") + " " + hd(r.amt) + "）を取り消します。記録は消えずにのこります。" + ykAfter(pid, {omit:rid}), yes:"取り消す",
              run:() => done(K.cancelRec(pid, rid, "事務所").then(() => logIt(nameOf(pid) + " さんの " + r.d + "（" + (r.k === "work" ? K.redName(r.d) + "に出た" : "休み") + "）を取り消しました")), "取り消しました。記録はのこります。")}; }
   else if(d.edit){ S.edit = d.edit; S.msg = ""; }
   else if(t.id === "eStop"){ S.edit = null; }
