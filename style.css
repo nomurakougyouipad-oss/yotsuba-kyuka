@@ -228,3 +228,7 @@ table.npt td:nth-child(2){width:24%}
 .mingrid input{text-align:center;font-size:18px;font-weight:700}
 .mingrid small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 @media (max-width:760px){.mingrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.minline .plan{display:block;font-size:14px;color:var(--muted);margin-top:1px}
+.minline .plan.ngp{color:var(--no);font-weight:700}
+.shortp{margin:0;padding:8px 12px;border-radius:10px;background:var(--no-bg);color:var(--no);font-size:15px;font-weight:700;line-height:1.5}
+.shortp b{font-size:17px}

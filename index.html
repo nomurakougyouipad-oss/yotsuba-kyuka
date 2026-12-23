@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223e">
+<link rel="stylesheet" href="style.css?v=20261223f">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261223e"></script>
-<script src="core.js?v=20261223e"></script>
+<script src="config.js?v=20261223f"></script>
+<script src="core.js?v=20261223f"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -184,8 +184,13 @@ function render(){
   /* カレンダー。日曜は押せない。祝日は押すと、その日のようすが出る（本人が送れる決まりの時は「仕事に出ました」を送れる）。
      日曜・祝日に仕事に出た日（事務所が入れた分もふくむ）は、「出た」と色つきで出す */
   $("calTitle").textContent = Y + "年 " + (S.m + 1) + "月";
-  const mn = K.minOf(S.m + 1);
-  $("minLine").hidden = mn == null; $("minLine").innerHTML = mn == null ? "" : (S.m + 1) + "月は、最低 <b>" + mn + "日</b> 出勤します";
+  /* この月の最低出勤日数と、今の予定。
+     予定＝出勤できる日（日曜・祝日をのぞいた日）− 送ってある休み ＋ 日曜・祝日に出た日。最低より少ない時は、色を変えて知らせる（送ることは止めない） */
+  const planOf = (m0, extra) => K.workableIn(m0 + 1) - K.usedOf(ME, m0) + K.backOf(ME, m0) - (extra || 0);
+  const mn = K.minOf(S.m + 1), plNow = planOf(S.m, 0);
+  $("minLine").hidden = mn == null;
+  $("minLine").innerHTML = mn == null ? "" : (S.m + 1) + "月は、最低 <b>" + mn + "日</b> 出勤します" +
+    '<span class="plan' + (plNow < mn ? " ngp" : "") + '">今の予定：' + fmt(plNow) + "日" + (plNow < mn ? "（" + fmt(mn - plNow) + "日 足りません）" : "") + "</span>";
   $("navP").disabled = S.m === 0; $("navN").disabled = S.m === 11;
   const first = new Date(Y, S.m, 1), n = new Date(Y, S.m + 1, 0).getDate();
   let h = K.WD.map((w, k) => '<div class="w' + (k === 0 ? " r" : "") + '">' + w + '</div>').join("");
@@ -202,6 +207,12 @@ function render(){
 
   /* 下の枠：祝日を押した時／休む日をえらんだ時／何もえらんでいない時 */
   const sel = S.sel.slice().sort(), pts = sel.length * S.amt, dis = S.busy ? " disabled" : "";
+  /* えらんだ休みを送ると、最低出勤日数より少なくなる月があれば、知らせる（月をまたいでえらんだ時は、月ごとに）。送ることはできる */
+  const shortNote = list => {
+    const byM = {}; list.forEach(d => { const m0 = K.dt(d).getMonth(); byM[m0] = (byM[m0] || 0) + S.amt; });
+    const out = Object.keys(byM).map(Number).sort((a, b) => a - b).map(m0 => { const mi = K.minOf(m0 + 1), pl = planOf(m0, byM[m0]); return mi != null && pl < mi ? (m0 + 1) + "月の出勤が <b>" + fmt(pl) + "日</b> になります（最低は " + mi + "日）。" : ""; }).filter(Boolean);
+    return out.length ? '<p class="shortp" id="shortP">' + out.join("<br>") + "<br>このまま送ることもできます。</p>" : "";
+  };
   let ph;
   if(S.hd){
     const wk = K.workOn(ME, S.hd), fut = S.hd > TODAY;
@@ -216,6 +227,7 @@ function render(){
   } else if(sel.length){
     ph = '<div><div class="lb">えらんだ日（' + sel.length + '日）</div><div class="days">' + sel.map(dl).join("　") + '</div></div>' +
       '<div class="seg"><button type="button" data-amt="1" aria-pressed="' + (S.amt === 1) + '">1日</button><button type="button" data-amt="0.5" aria-pressed="' + (S.amt === 0.5) + '">半日</button></div>' +
+      shortNote(sel) +
       '<button type="button" class="go" id="send"' + dis + '>' + (S.busy ? "送っています…" : "休みを送る（" + fmt(pts) + "ポイント）") + '</button>' +
       (re == null ? "" : '<p class="hint">' + (sp ? "合わせて " : "のこりは ") + fmt(re) + ' から ' + fmt(re - pts) + ' になります。　<button type="button" class="sm" id="clear">えらび直す</button></p>');
   } else {
