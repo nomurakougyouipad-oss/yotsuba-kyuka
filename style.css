@@ -203,3 +203,18 @@ td.pl{color:var(--plus);font-weight:700}
 .wform{margin-bottom:14px}
 .hint.ngt{color:var(--no);font-weight:700}
 .hint.okt{color:var(--plus);font-weight:700}
+
+/* ===== 事務所：日報で、日曜・祝日に出ている人 ===== */
+.nphead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.nphead .h3{margin:0}
+.nphead .h3 small{font-weight:400;font-size:14px;color:var(--muted);margin-left:10px}
+table.npt td{text-align:left;font-size:15px;padding:8px 8px}
+table.npt td:last-child{width:1%}
+table.npt .acts{flex-wrap:nowrap}
+td.rd{color:var(--red);font-weight:700}
+.fold{border-top:1px solid var(--line);padding-top:6px}
+.fold summary{cursor:pointer;font-weight:700;font-size:15px;padding:4px 0}
+.fold[open] summary{margin-bottom:8px}
+.bdg{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--plus);color:var(--card);font-size:13px;line-height:20px;text-align:center;vertical-align:1px}
+table.npt td:nth-child(1){width:20%}
+table.npt td:nth-child(2){width:24%}

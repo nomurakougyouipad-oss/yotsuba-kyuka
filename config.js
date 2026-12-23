@@ -12,5 +12,8 @@ window.KYUKA_CONFIG = {
     storageBucket: "yotsuba-kyuka.firebasestorage.app",
     messagingSenderId: "990672192310",
     appId: "1:990672192310:web:d73fcfd90f4b232991e997"
-  }
+  },
+  /* 日報アプリ（yotsuba-nippo）のデータベースの住所。事務所の画面が「日曜・祝日に日報が出ている人」を見つけるために、読むだけ読む。
+     日報には何も書かない。これも鍵ではなく、住所。日報の守りを強くして読めなくなった時は、ここを使う所（core.js の「日報を読む」）を直す */
+  nippo: { db: "https://yotsuba-nippo-default-rtdb.firebaseio.com" }
 };

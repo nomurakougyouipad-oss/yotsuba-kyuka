@@ -11,7 +11,8 @@ const RULE = {
   blockOver: true,          /* のこりより多くは送れない */
   selfWork: false,          /* 日曜・祝日に仕事に出た分は、事務所だけが入れる（2026-12-23 k さん：日報とつながないので、本人が押す形はやめた。
                                事務員さんが日報を見て入れる）。true にすると、祝日だけは本人もスマホから送れる形に戻る（日曜は、いつも事務所だけ） */
-  full: 1, half: 0.5        /* 1日と半日のポイント */
+  full: 1, half: 0.5,       /* 1日と半日のポイント */
+  dayH: 7                   /* 1日の仕事の時間（2027年1月から7時間）。日報を読んで「1日／半日」のめやすを出す時だけ使う（7時間以上＝1日、その半分以上＝半日） */
 };
 /* 2027年の祝日（内閣府の発表どおり。3/22 は春分の日の振替休日）。データベースに祝日が入っていない年は、ここを使う */
 const HOLIDAYS_BUILTIN = { 2027: {
@@ -210,7 +211,65 @@ function checkUpdate(canReload){
   }).catch(() => {});
 }
 
-window.KY = { APP_V, checkUpdate, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+/* ================== 日報を読む（読むだけ。日報には何も書かない） ==================
+   日報アプリ（yotsuba-nippo）のデータから、「日曜・祝日に日報が出ている人」を見つける。事務所の画面だけが使う。
+   読む所：nippo（どの月があるか）／nippo/{YYYY-MM}/rows（その年の、今月までの月）／master/workers（名簿。名前が合わない人に気づくため）。
+   使う項目：行の d（日付）・n（名前）・h（時間の区分ごとの時間）・off（休みの行）・late/early（遅刻・早退）。名簿の name・kubun・active。
+   日報の側でこの形を変える時は、ここも直す（プロジェクトの「日報_連携アプリ向けの説明」「日報_守り（ルール）の約束」に書いてある） */
+const NIPPO = String((window.KYUKA_CONFIG && window.KYUKA_CONFIG.nippo && window.KYUKA_CONFIG.nippo.db) || "").replace(/\/+$/, "");
+const NP = { state:"idle", days:{}, jisha:null, latest:"", at:0, err:"" };   /* state：idle＝まだ／loading＝読んでいる／ok＝読めた／ng＝読めなかった */
+const N_WORK = ["平日工場","平日現場","休日工場","休日現場"], N_OT = ["工場残業","現場残業"], N_MOVE = ["移動行き","移動帰り"];
+const normName = s => { s = String(s == null ? "" : s); try{ s = s.normalize("NFKC"); }catch(e){} return s.replace(/\s+/g, ""); };   /* 名前のくらべ方：空白と、全角・半角のちがいは見ない */
+const nget = p => fetch(NIPPO + "/" + p, {cache:"no-store"}).then(r => { if(!r.ok) throw new Error("nippo " + r.status); return r.json(); });
+const arrOf = x => (Array.isArray(x) ? x : Object.keys(x || {}).map(k => x[k])).filter(Boolean);   /* 日報の行は配列。すき間（null）は捨てる */
+let npSeq = 0;
+function loadNippo(){
+  if(!NIPPO || typeof fetch !== "function"){ NP.state = "ng"; NP.err = "nourl"; return Promise.resolve(NP); }
+  const seq = ++npSeq, y = String(YEAR), nowM = today().slice(0, 7);
+  NP.state = "loading";
+  return nget("nippo.json?shallow=true").then(ms => {
+    const all = Object.keys(ms || {}).filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
+    const want = all.filter(m => m.slice(0, 4) === y && m <= nowM);
+    return Promise.all([
+      Promise.all(want.map(m => nget("nippo/" + m + "/rows.json"))),
+      nget("master/workers.json").catch(() => null)          /* 名簿が読めなくても、一覧は出す（名前が合わない人の知らせだけ出なくなる） */
+    ]).then(res => ({latest: all.length ? all[all.length - 1] : "", months: res[0], workers: res[1]}));
+  }).then(got => {
+    if(seq !== npSeq) return NP;                              /* あとから読み直しが始まっていたら、古い方は使わない */
+    const days = {}, num = v => Number(v) || 0;
+    got.months.forEach(rows => arrOf(rows).forEach(r => {
+      if(r.off || !r.n || !/^\d{4}-\d{2}-\d{2}$/.test(String(r.d || ""))) return;      /* 休みの行・名前や日付のない行は見ない */
+      const h = r.h || {}, sum = ks => ks.reduce((a, k) => a + num(h[k]), 0);
+      const all = Object.keys(h).reduce((a, k) => a + num(h[k]), 0), w = sum(N_WORK), ot = sum(N_OT), mv = sum(N_MOVE);
+      const key = normName(r.n) + "|" + r.d, o = days[key] || (days[key] = {name:String(r.n), d:r.d, work:0, ot:0, move:0, etc:0, n:0});
+      o.work += Math.max(0, w - num(r.late) - num(r.early)); o.ot += ot; o.move += mv; o.etc += Math.max(0, all - w - ot - mv); o.n++;
+    }));
+    let jisha = null;
+    if(got.workers){ jisha = {}; arrOf(got.workers).forEach(w => { if(w.name && w.kubun === "自社" && w.active !== false) jisha[normName(w.name)] = 1; }); }
+    NP.days = days; NP.jisha = jisha; NP.latest = got.latest; NP.at = Date.now(); NP.err = ""; NP.state = "ok";
+    return NP;
+  }).catch(e => { if(seq === npSeq){ NP.state = "ng"; NP.err = String((e && e.message) || e); } return NP; });
+}
+/* 日報で、日曜・祝日に出ている人。
+   todo＝休みポイントにまだ入っていない分（日付の古い順）／done＝もう入れてある分／
+   lost＝日報の名簿では自社なのに、休みポイントの名簿にいない人（名前が合っていない・足しわすれ）。
+   hint＝めやす（仕事の時間が dayH 以上＝1、その半分以上＝0.5、それより少ない＝0）。決めるのは事務所の人 */
+function nippoCands(){
+  const act = {}, any = {}, td = today(), y = String(YEAR), todo = [], done = [], lost = {};
+  Object.keys(D.people).forEach(id => { const p = D.people[id]; if(!p || !p.name) return; any[normName(p.name)] = 1; if(p.active !== false) act[normName(p.name)] = {id, name:p.name}; });
+  Object.keys(NP.days || {}).forEach(k => {
+    const o = NP.days[k]; if(o.d.slice(0, 4) !== y || o.d > td || !isRed(o.d)) return;
+    const nn = normName(o.name), p = act[nn];
+    if(!p){ if(NP.jisha && NP.jisha[nn] && !any[nn] && !(lost[nn] && lost[nn].d <= o.d)) lost[nn] = {name:o.name, d:o.d}; return; }
+    const w = workOn(p.id, o.d), r1 = v => Math.round(v * 10) / 10, work = r1(o.work);
+    (w ? done : todo).push({pid:p.id, pname:p.name, d:o.d, work, ot:r1(o.ot), move:r1(o.move), etc:r1(o.etc), rec:w || null,
+      hint: work >= RULE.dayH ? RULE.full : work >= RULE.dayH / 2 ? RULE.half : 0});
+  });
+  const srt = (a, b) => a.d.localeCompare(b.d) || a.pname.localeCompare(b.pname, "ja");
+  return {todo: todo.sort(srt), done: done.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
+}
+
+window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
