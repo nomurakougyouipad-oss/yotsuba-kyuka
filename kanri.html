@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223g">
+<link rel="stylesheet" href="style.css?v=20261223h">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261223g"></script>
-<script src="core.js?v=20261223g"></script>
+<script src="config.js?v=20261223h"></script>
+<script src="core.js?v=20261223h"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -188,7 +188,7 @@ function render(){
       '<td><button type="button" class="sm" data-rec="' + esc(p.id) + '">記録を見る</button></td></tr>'; }).join("")
     : '<tr><td colspan="10" class="z">まだ、メンバーが入っていません。「メンバー」で人を足してください。</td></tr>';
   $("listNote").textContent = "のこり ＝ はじめ − 祝日 ＋ 日曜・祝日に出た − 使った。日曜・祝日に出た分は、「記録」で入れます。" + Y + "年の祝日は " + hn + " です。「今月」は " + (tm + 1) + "月です。これから休む日の分も、送った時にへらして数えています。" +
-    (K.minAll() ? "　有給の数は、決まりどおりに自動で分けています（月ごとの会社の休みの数までは会社の休み、こえた分が有給。使わなかった会社の休みは次の月へ）。「年5日まで あと」は、1月〜12月で数えた目安です（本当は、有給をもらった日から1年で数えます）。"
+    (K.minAll() ? "　有給の数は、決まりどおりに自動で分けています（月ごとの会社の休みの数までは会社の休み、こえた分が有給。使わなかった会社の休みは次の月へ）。「年5日まで あと」は、1月〜12月で数えた数です（1月1日に有給をもらう人は、これで合います。入社して半年でもらった年の人は、もらった日から1年で数えるので、事務所で確かめてください）。"
                 : "　有給の列は、「祝日・出勤日数」で12か月ぶんの最低出勤日数を入れると出ます。");
 
   /* 月ごとの集計 */
