@@ -219,3 +219,12 @@ td.rd{color:var(--red);font-weight:700}
 table.npt td:nth-child(1){width:20%}
 table.npt td:nth-child(2){width:24%}
 .npq{margin:12px 0 2px;font-size:15px;font-weight:700}
+
+/* ===== 月ごとの最低出勤日数 ===== */
+.minline{margin:8px 0 4px;text-align:center;font-size:15px;color:var(--ink)}
+.minline b{font-size:19px;color:var(--green);font-variant-numeric:tabular-nums}
+.mingrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 12px;margin:8px 0 2px}
+.mingrid label{display:block;font-weight:700;font-size:14px;margin-bottom:2px}
+.mingrid input{text-align:center;font-size:18px;font-weight:700}
+.mingrid small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+@media (max-width:760px){.mingrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

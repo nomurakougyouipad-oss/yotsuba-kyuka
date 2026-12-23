@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223d">
+<link rel="stylesheet" href="style.css?v=20261223e">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261223d"></script>
-<script src="core.js?v=20261223d"></script>
+<script src="config.js?v=20261223e"></script>
+<script src="core.js?v=20261223e"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -72,6 +72,8 @@
       <b id="calTitle"></b>
       <button type="button" class="nav" data-nav="1" id="navN">次 ›</button>
     </div>
+    <!-- この月の最低出勤日数（事務所が入れた月だけ出る） -->
+    <p class="minline" id="minLine" hidden></p>
     <div class="grid" id="grid"></div>
     <p class="leg"><span><i class="a"></i>送ってある休み</span><span><i class="b"></i>えらんだ日</span><span><i class="c"></i>仕事に出た日</span><span>赤い字＝日曜・祝日</span></p>
     <p class="hint" id="calHint" style="margin-top:6px"></p>
@@ -182,6 +184,8 @@ function render(){
   /* カレンダー。日曜は押せない。祝日は押すと、その日のようすが出る（本人が送れる決まりの時は「仕事に出ました」を送れる）。
      日曜・祝日に仕事に出た日（事務所が入れた分もふくむ）は、「出た」と色つきで出す */
   $("calTitle").textContent = Y + "年 " + (S.m + 1) + "月";
+  const mn = K.minOf(S.m + 1);
+  $("minLine").hidden = mn == null; $("minLine").innerHTML = mn == null ? "" : (S.m + 1) + "月は、最低 <b>" + mn + "日</b> 出勤します";
   $("navP").disabled = S.m === 0; $("navN").disabled = S.m === 11;
   const first = new Date(Y, S.m, 1), n = new Date(Y, S.m + 1, 0).getDate();
   let h = K.WD.map((w, k) => '<div class="w' + (k === 0 ? " r" : "") + '">' + w + '</div>').join("");

@@ -39,7 +39,7 @@ const YEAR = Math.max(RULE.startYear, new Date().getFullYear());
 const stamp = ms => { if(!ms) return "…"; const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 
 /* ================== データ（読みこんだもの） ================== */
-const D = { people:{}, hol:{}, holFromDb:false, rec:{}, devlock:{}, ready:{} };
+const D = { people:{}, hol:{}, holFromDb:false, minDays:{}, rec:{}, devlock:{}, ready:{} };
 
 /* ================== 計算。のこり＝はじめ − 祝日 ＋ 日曜・祝日に出た − 使った ================== */
 const isHol = ds => !!D.hol[ds] && !isSun(ds);                       /* ポイントから引く祝日（日曜と重なる日はのぞく） */
@@ -98,6 +98,7 @@ function watch(cb, who){
   db.ref("people").on("value", s => { D.people = s.val() || {}; D.ready.people = true; cb(); });
   db.ref("holidays/" + YEAR).on("value", s => {
     const v = s.val(); D.holFromDb = !!v; D.hol = v || HOLIDAYS_BUILTIN[YEAR] || {}; D.ready.hol = true; cb(); });
+  db.ref("holidays/minDays/" + YEAR).on("value", s => { D.minDays = s.val() || {}; cb(); });
   if(who === "all") db.ref("rec/" + YEAR).on("value", s => { D.rec = s.val() || {}; D.ready.rec = true; cb(); });
   else if(who) watchRec(cb, who);
 }
@@ -213,6 +214,16 @@ function checkUpdate(canReload){
   }).catch(() => {});
 }
 
+/* ================== 月ごとの最低出勤日数 ==================
+   会社の年間休日カレンダー（社労士さんと決めて、届ける物）で決まる、「この月は、最低これだけは出勤する」という日数。事務所が入れる。
+   置き場：holidays/minDays/{年}/m01〜m12。祝日と同じ置き場の中なので、読むのはログインした人みんな、書くのは事務所だけ（今の守りのまま）。
+   入っていない月は null（スマホには何も出さない） */
+const mKey = m => "m" + pad(m);
+const minOf = m => { const v = Number((D.minDays || {})[mKey(m)]); return v > 0 ? v : null; };      /* m は 1〜12 */
+/* その月の、日曜でも祝日でもない日の数（＝出勤できる日の数。最低出勤日数は、これより多くできない） */
+const workableIn = m => { let n = 0; const last = new Date(YEAR, m, 0).getDate(); for(let d = 1; d <= last; d++) if(!isRed(YEAR + "-" + pad(m) + "-" + pad(d))) n++; return n; };
+function setMinDays(obj){ return db.ref("holidays/minDays/" + YEAR).set(obj && Object.keys(obj).length ? obj : null); }
+
 /* ================== 日報を読む（読むだけ。日報には何も書かない） ==================
    日報アプリ（yotsuba-nippo）のデータから、「日曜・祝日に日報が出ている人」を見つける。事務所の画面だけが使う。
    読む所：nippo（どの月があるか）／nippo/{YYYY-MM}/rows（その年の、今月までの月）／master/workers（名簿。名前が合わない人に気づくため）。
@@ -285,7 +296,7 @@ function nippoCands(){
   return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,

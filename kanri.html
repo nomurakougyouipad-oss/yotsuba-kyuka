@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223d">
+<link rel="stylesheet" href="style.css?v=20261223e">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261223d"></script>
-<script src="core.js?v=20261223d"></script>
+<script src="config.js?v=20261223e"></script>
+<script src="core.js?v=20261223e"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -47,7 +47,7 @@
     <button type="button" data-tab="month">月ごとの集計</button>
     <button type="button" data-tab="log">記録</button>
     <button type="button" data-tab="member">メンバー</button>
-    <button type="button" data-tab="hol">祝日</button>
+    <button type="button" data-tab="hol">祝日・出勤日数</button>
   </div>
   <p class="msg" id="msg" role="status" hidden></p>
   <div class="ask" id="ask" hidden></div>
@@ -118,6 +118,14 @@
   </div>
 
   <div id="pHol" hidden>
+    <!-- 月ごとの最低出勤日数（会社の年間休日カレンダーで決まる数）。入れると、スマホのカレンダーの上に「○月は、最低 ○日 出勤します」と出る -->
+    <p class="h3">月ごとの最低出勤日数</p>
+    <p class="hint" id="minNote"></p>
+    <form id="minForm">
+      <div class="mingrid" id="minGrid"></div>
+      <div class="acts" style="justify-content:flex-start;margin-top:8px"><button type="submit" class="go" id="minGo">出勤日数を保存する</button><span class="hint" id="minSum"></span></div>
+    </form>
+    <p class="h3" style="margin-top:22px">祝日</p>
     <p class="hint" id="holNote"></p>
     <form id="holForm" class="form3">
       <div><label class="lb" for="hDate">日付</label><input type="date" id="hDate" required></div>
@@ -221,6 +229,17 @@ function render(){
     : '<tr><td colspan="5" class="z">まだ、だれも入っていません。</td></tr>';
 
   /* 祝日 */
+  /* 月ごとの最低出勤日数。入力のとちゅう（S.minDirty）は、データベースの数で上書きしない */
+  if(!$("minGrid").children.length){
+    $("minGrid").innerHTML = Array.from({length:12}, (_, i) => '<div><label for="mn' + (i + 1) + '">' + (i + 1) + '月</label><input type="number" inputmode="numeric" min="1" max="31" step="1" id="mn' + (i + 1) + '" data-mn="' + (i + 1) + '"><small id="mw' + (i + 1) + '"></small></div>').join("");
+  }
+  for(let m = 1; m <= 12; m++){
+    if(!S.minDirty){ const v = K.minOf(m); $("mn" + m).value = v == null ? "" : v; }
+    $("mw" + m).textContent = "出勤できる日 " + K.workableIn(m) + "日";
+  }
+  $("minGo").disabled = S.busy;
+  $("minNote").textContent = Y + "年の、月ごとの「最低これだけは出勤する」日数です（会社の年間休日カレンダーの数）。入れると、スマホのカレンダーの上に出ます。空のままの月は、スマホに出ません。「出勤できる日」は、日曜と祝日をのぞいた日の数です。";
+  minSum();
   $("holNote").textContent = Y + "年の祝日です。日曜と重なる祝日は、ポイントから引きません。" + (K.D.holFromDb ? "" : "（今は、アプリに入っている祝日を使っています。足したり消したりすると、データベースに入ります。）");
   const hs = Object.keys(K.D.hol).sort();
   $("holBody").innerHTML = hs.length ? hs.map(ds => '<tr><td>' + Y + "/" + dl(ds) + '</td><td>' + esc(K.D.hol[ds]) + '</td><td>' + (K.isHol(ds) ? "引く（1）" : "引かない（日曜）") +
@@ -415,6 +434,23 @@ function bulkGo(){
     .then(ok => { if(ok) $("bulkText").value = ""; });
 }
 
+/* 月ごとの最低出勤日数：今の入力の合計を出す */
+function minSum(){
+  let sum = 0, n = 0; for(let m = 1; m <= 12; m++){ const v = Number($("mn" + m).value); if($("mn" + m).value !== "" && v > 0){ sum += v; n++; } }
+  $("minSum").textContent = n ? "入れた月：" + n + "か月　合計 " + sum + "日" + (n === 12 ? "（1年ぶん）" : "") : "";
+}
+function saveMin(){
+  const obj = {}, said = [];
+  for(let m = 1; m <= 12; m++){
+    const raw = $("mn" + m).value.trim(); if(raw === "") continue;
+    const v = Number(raw), w = K.workableIn(m);
+    if(!Number.isInteger(v) || v < 1){ say(m + "月の数が読めません。1より大きい、きりのよい数（例：20）を入れてください。", true); render(); return; }
+    if(v > w){ say(m + "月は、日曜と祝日をのぞくと " + w + "日です。" + v + "日は入れられません。", true); render(); return; }
+    obj[K.mKey(m)] = v; said.push(m + "月" + v);
+  }
+  done(K.setMinDays(obj).then(() => logIt(said.length ? "月ごとの最低出勤日数を入れました：" + said.join("、") : "月ごとの最低出勤日数を、全部空にしました")),
+       said.length ? "出勤日数を保存しました。スマホのカレンダーの上に出ます。" : "出勤日数を、全部空にしました。").then(ok => { if(ok){ S.minDirty = false; render(); } });
+}
 function holWrite(next, what, okText){
   return done(K.db.ref("holidays/" + Y).set(next).then(() => logIt(what)), okText);
 }
@@ -483,6 +519,7 @@ document.addEventListener("click", e => {
   else return;
   render();
 });
+document.addEventListener("input", e => { if(e.target && e.target.dataset && e.target.dataset.mn){ S.minDirty = true; minSum(); } });
 document.addEventListener("change", e => {
   const t = e.target;
   if(t.id === "fWho"){ S.fWho = t.value; } else if(t.id === "fMonth"){ S.fMonth = Number(t.value); }
@@ -494,6 +531,7 @@ document.addEventListener("submit", e => {
   if(e.target.id === "loginForm"){ login(); }
   else if(e.target.id === "addForm"){ addPerson(); }
   else if(e.target.id === "workForm"){ addWork(); }
+  else if(e.target.id === "minForm"){ saveMin(); }
   else if(e.target.id === "holForm"){
     const ds = $("hDate").value, name = $("hName").value.trim();
     if(!ds || !name || ds.slice(0, 4) !== String(Y)){ say(Y + "年の日付と、祝日の名前を入れてください。", true); render(); return; }
