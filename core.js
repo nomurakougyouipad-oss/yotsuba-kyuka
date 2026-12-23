@@ -55,8 +55,9 @@ const byOffice = r => !!r && r.by === OFFICE;
 /* その記録が、今の決まりで数えてよいものか。
    「休み」は、日曜でも祝日でもない日だけ。
    「出た」は、事務所が入れたものだけ数える（日曜でも祝日でも）。
-   本人が送ったものは、RULE.selfWork が true の時だけ、祝日の分を数える（今は false なので、数えない） */
-const valid = r => r && r.d && (r.k === "work" ? (byOffice(r) ? isRed(r.d) : RULE.selfWork && isHol(r.d)) : (!D.hol[r.d] && !isSun(r.d)));
+   本人が送ったものは、RULE.selfWork が true の時だけ、祝日の分を数える（今は false なので、数えない）。
+   skip の印が付いた記録は、「日報の一覧で『入れない』にした」という印だけの記録。ポイントにも、記録の表にも、スマホにも出さない（下の skipWork を見る） */
+const valid = r => r && r.d && !r.skip && (r.k === "work" ? (byOffice(r) ? isRed(r.d) : RULE.selfWork && isHol(r.d)) : (!D.hol[r.d] && !isSun(r.d)));
 const live = r => valid(r) && !r.x;
 const listOf = (recs) => Object.keys(recs || {}).map(id => Object.assign({id}, recs[id]));
 const recsOf = pid => listOf(D.rec[pid]).map(r => Object.assign(r, {pid}));
@@ -116,7 +117,8 @@ function watchConnected(cb){ db.ref(".info/connected").on("value", s => cb(!!s.v
    2台から同時に送っても、同じ日の記録が2つにはならない */
 function nextKey(recs, d, k){
   const pre = d + "_" + k + "_";
-  const n = Object.keys(recs || {}).filter(id => id.indexOf(pre) === 0).length;
+  /* 今ある番号のいちばん大きいもの＋1。数ではなく番号で見る（「入れない」の印 _skip は番号ではないので、数えない。印を消したあとも番号が重ならない） */
+  const n = Object.keys(recs || {}).reduce((m, id) => { if(id.indexOf(pre) !== 0) return m; const v = Number(id.slice(pre.length)); return v > m ? v : m; }, 0);
   return pre + (n + 1);
 }
 /* 送る前に、その人の記録を読み直してから確かめる（画面が古くても、まちがって送らないように） */
@@ -250,26 +252,40 @@ function loadNippo(){
     return NP;
   }).catch(e => { if(seq === npSeq){ NP.state = "ng"; NP.err = String((e && e.message) || e); } return NP; });
 }
+/* 日報の一覧で「入れない」にした印（事務所だけ）。
+   置き場は、その人の記録（rec）の中。名札は「日付_work_skip」。形は「出た」の記録に、取り消しずみ（x）と skip の印を付けたもの。
+   こうしてあるのは、今の守り（ルール）のまま置けて、その人の記録と同じ鍵で守られるから。valid が false を返すので、どこにも数えない。
+   amt は守り（ルール）の決まりで要るので 1 を入れてあるが、意味はない。「一覧に戻す」は、この記録を消す（事務所だけができる） */
+const skipKey = d => d + "_work_skip";
+const skipOn = (pid, ds) => { const r = (D.rec[pid] || {})[skipKey(ds)]; return r && r.skip ? r : null; };
+function skipWork(pid, d){
+  const p = D.people[pid];
+  if(!p) return Promise.reject(err("noperson", "名前が見つかりません。"));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d)) || d.slice(0, 4) !== String(YEAR) || !isRed(d)) return Promise.reject(err("baddate", "日曜か祝日の日付ではありません。"));
+  return db.ref("rec/" + YEAR + "/" + pid + "/" + skipKey(d)).set({d, amt:RULE.full, k:"work", at:TS(), by:OFFICE, name:p.name, skip:true, x:{at:TS(), by:OFFICE}});
+}
+function unskipWork(pid, d){ return db.ref("rec/" + YEAR + "/" + pid + "/" + skipKey(d)).remove(); }
+
 /* 日報で、日曜・祝日に出ている人。
-   todo＝休みポイントにまだ入っていない分（日付の古い順）／done＝もう入れてある分／
+   todo＝まだ決めていない分（日付の古い順）／done＝もう入れてある分／skipped＝「入れない」にした分／
    lost＝日報の名簿では自社なのに、休みポイントの名簿にいない人（名前が合っていない・足しわすれ）。
    hint＝めやす（仕事の時間が dayH 以上＝1、その半分以上＝0.5、それより少ない＝0）。決めるのは事務所の人 */
 function nippoCands(){
-  const act = {}, any = {}, td = today(), y = String(YEAR), todo = [], done = [], lost = {};
+  const act = {}, any = {}, td = today(), y = String(YEAR), todo = [], done = [], skipped = [], lost = {};
   Object.keys(D.people).forEach(id => { const p = D.people[id]; if(!p || !p.name) return; any[normName(p.name)] = 1; if(p.active !== false) act[normName(p.name)] = {id, name:p.name}; });
   Object.keys(NP.days || {}).forEach(k => {
     const o = NP.days[k]; if(o.d.slice(0, 4) !== y || o.d > td || !isRed(o.d)) return;
     const nn = normName(o.name), p = act[nn];
     if(!p){ if(NP.jisha && NP.jisha[nn] && !any[nn] && !(lost[nn] && lost[nn].d <= o.d)) lost[nn] = {name:o.name, d:o.d}; return; }
     const w = workOn(p.id, o.d), r1 = v => Math.round(v * 10) / 10, work = r1(o.work);
-    (w ? done : todo).push({pid:p.id, pname:p.name, d:o.d, work, ot:r1(o.ot), move:r1(o.move), etc:r1(o.etc), rec:w || null,
+    (w ? done : skipOn(p.id, o.d) ? skipped : todo).push({pid:p.id, pname:p.name, d:o.d, work, ot:r1(o.ot), move:r1(o.move), etc:r1(o.etc), rec:w || null,
       hint: work >= RULE.dayH ? RULE.full : work >= RULE.dayH / 2 ? RULE.half : 0});
   });
   const srt = (a, b) => a.d.localeCompare(b.d) || a.pname.localeCompare(b.pname, "ja");
-  return {todo: todo.sort(srt), done: done.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
+  return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,

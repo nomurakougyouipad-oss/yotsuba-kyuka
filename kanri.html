@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223c">
+<link rel="stylesheet" href="style.css?v=20261223d">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261223c"></script>
-<script src="core.js?v=20261223c"></script>
+<script src="config.js?v=20261223d"></script>
+<script src="core.js?v=20261223d"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -72,7 +72,8 @@
     <div class="wform">
       <div class="nphead"><p class="h3">日報で、日曜・祝日に出ている人<small id="npCount"></small></p><button type="button" class="sm" id="npReload">日報を読み直す</button></div>
       <div id="npList"></div>
-      <details class="fold" id="npFold" hidden><summary id="npFoldSum"></summary><div id="npList2"></div></details>
+      <div id="npList2"></div>
+      <details class="fold" id="npFold" hidden><summary id="npFoldSum"></summary><div id="npList3"></div></details>
       <p class="hint" id="npNote"></p>
       <p class="hint ngt" id="npWarn" hidden></p>
       <details class="fold" id="wFold"><summary>手で入れる（日報に出ていない時）</summary>
@@ -250,30 +251,36 @@ function npHours(c){
 }
 function renderNp(){
   const np = K.NP, dis = S.busy ? " disabled" : "", tabB = document.querySelector('[data-tab="log"]');
-  const setTab = n => { tabB.innerHTML = "記録" + (n ? '<span class="bdg" title="日報で日曜・祝日に出ていて、まだ入れていない分">' + n + '</span>' : ""); };
+  const setTab = n => { tabB.innerHTML = "記録" + (n ? '<span class="bdg" title="日報で日曜・祝日に出ていて、まだ決めていない分">' + n + '</span>' : ""); };
   const box = t => '<p class="hint" style="margin:6px 0">' + t + '</p>';
   $("npReload").disabled = np.state === "loading" || S.busy;
-  $("npFold").hidden = true; $("npWarn").hidden = true; $("npCount").textContent = ""; $("npNote").textContent = ""; $("npList2").innerHTML = "";
+  $("npFold").hidden = true; $("npWarn").hidden = true; $("npCount").textContent = ""; $("npNote").textContent = ""; $("npList2").innerHTML = ""; $("npList3").innerHTML = "";
   if(np.state === "idle" || np.state === "loading"){ $("npList").innerHTML = box("日報を読んでいます…"); setTab(0); return; }
   if(np.state === "ng"){ $("npList").innerHTML = '<p class="hint ngt" style="margin:6px 0">日報を読めませんでした。電波を確かめて、「日報を読み直す」を押してください。下の「手で入れる」は使えます。</p>'; setTab(0); return; }
-  const c = K.nippoCands(), main = c.todo.filter(x => x.work > 0), sub = c.todo.filter(x => !(x.work > 0));
-  const row = x => '<tr><td class="rd">' + dl(x.d) + (K.D.hol[x.d] ? " " + esc(K.D.hol[x.d]) : "") + '</td><td><b>' + esc(x.pname) + '</b></td><td>' + npHours(x) + '</td><td><div class="acts">' +
-    [[K.RULE.full, "1日で入れる"], [K.RULE.half, "半日で入れる"]].map(b => '<button type="button" class="sm' + (x.hint === b[0] ? " pri" : "") + '" data-np="' + esc(x.pid + "|" + x.d + "|" + b[0]) + '"' + dis + '>' + b[1] + '</button>').join("") + '</div></td></tr>';
-  const tbl = list => '<div class="tw"><table class="npt"><tbody>' + list.map(row).join("") + '</tbody></table></div>';
+  /* main＝仕事の時間がある日／sub＝仕事の時間がない日（移動だけなど。「入れますか？」と聞く形で出す）／skipped＝「入れない」にした分（たたんで下に） */
+  const c = K.nippoCands(), main = c.todo.filter(x => x.work > 0), sub = c.todo.filter(x => !(x.work > 0)), todoN = main.length + sub.length;
+  const cells = x => '<td class="rd">' + dl(x.d) + (K.D.hol[x.d] ? " " + esc(K.D.hol[x.d]) : "") + '</td><td><b>' + esc(x.pname) + '</b></td><td>' + npHours(x) + '</td>';
+  const row = x => '<tr>' + cells(x) + '<td><div class="acts">' +
+    [[K.RULE.full, "1日で入れる"], [K.RULE.half, "半日で入れる"]].map(b => '<button type="button" class="sm' + (x.hint === b[0] ? " pri" : "") + '" data-np="' + esc(x.pid + "|" + x.d + "|" + b[0]) + '"' + dis + '>' + b[1] + '</button>').join("") +
+    '<button type="button" class="sm" data-npno="' + esc(x.pid + "|" + x.d) + '"' + dis + '>入れない</button></div></td></tr>';
+  const rowBack = x => '<tr>' + cells(x) + '<td><div class="acts"><button type="button" class="sm" data-npback="' + esc(x.pid + "|" + x.d) + '"' + dis + '>一覧に戻す</button></div></td></tr>';
+  const tbl = (list, f) => '<div class="tw"><table class="npt"><tbody>' + list.map(f || row).join("") + '</tbody></table></div>';
   const lm = np.latest ? np.latest.slice(0, 4) + "年" + Number(np.latest.slice(5)) + "月" : "";
-  setTab(main.length);
-  $("npCount").textContent = main.length ? "まだ入れていない分：" + main.length + "件" : "";
+  setTab(todoN);
+  $("npCount").textContent = todoN ? "まだ決めていない分：" + todoN + "件" : "";
   $("npList").innerHTML = main.length ? tbl(main)
+    : sub.length ? ""
     : K.today() < Y + "-01-01" ? box(Y + "年の日報が出てから、ここに出ます。")
-    : box(c.done.length || sub.length ? "仕事の時間がある分は、全部入れてあります。" : "日報で、日曜・祝日に出ている人は、いません。");
-  $("npFold").hidden = !sub.length;
-  $("npFoldSum").textContent = "仕事の時間がない日（移動だけなど）：" + sub.length + "件";
-  $("npList2").innerHTML = sub.length ? tbl(sub) : "";
+    : box(c.done.length || c.skipped.length ? "日報で日曜・祝日に出ている分は、全部決めてあります。" : "日報で、日曜・祝日に出ている人は、いません。");
+  $("npList2").innerHTML = sub.length ? '<p class="npq">仕事の時間がない日です（移動だけなど）。入れますか？</p>' + tbl(sub) : "";
+  $("npFold").hidden = !c.skipped.length;
+  $("npFoldSum").textContent = "「入れない」にした分：" + c.skipped.length + "件";
+  $("npList3").innerHTML = c.skipped.length ? tbl(c.skipped, rowBack) : "";
   const hm = new Date(np.at);
   /* 下の小さい説明。出す物は少なく：読んだ時間／もう入れてある数／（一覧がある時）色のめやす／（一覧がない時）日報とつながっている印として、いちばん新しい月 */
   $("npNote").textContent = "日報を読んだ時間 " + K.pad(hm.getHours()) + ":" + K.pad(hm.getMinutes()) + "（日報は書きかえません）。" +
     (c.done.length ? "もう入れてある分：" + c.done.length + "件。" : "") +
-    (main.length || sub.length ? "色の付いたボタンは、めやすです（仕事が" + K.RULE.dayH + "時間以上＝1日、" + K.RULE.dayH / 2 + "時間以上＝半日）。" : (lm ? "日報のいちばん新しい月：" + lm + "。" : ""));
+    (main.length ? "色の付いたボタンは、めやすです（仕事が" + K.RULE.dayH + "時間以上＝1日、" + K.RULE.dayH / 2 + "時間以上＝半日）。" : (!todoN && lm ? "日報のいちばん新しい月：" + lm + "。" : ""));
   if(c.lost.length){ $("npWarn").hidden = false; $("npWarn").textContent = "日報では自社の人ですが、休みポイントの名簿にいない人がいます：" + c.lost.map(x => x.name + "（" + dl(x.d) + "）").join("、") + "。「メンバー」に足すか、名前を日報とそろえてください。"; }
 }
 /* 日報を読む。読み終わったら出し直す */
@@ -289,6 +296,22 @@ function addFromNp(key){
     run:() => done(K.sendWork(pid, d, amt, K.OFFICE, null, true).then(() => logIt(nameOf(pid) + " さんの " + d + "（" + K.redName(d) + "に出た " + hd(amt) + "）を、日報を見て入れました")),
                    nameOf(pid) + " さんの " + K.dlong(d) + " を入れました。＋" + fmt(amt) + " ポイントです。")};
   render();
+}
+
+/* 日報の一覧の「入れない」。ポイントは増やさずに、一覧から消す（あとで戻せる） */
+function skipFromNp(key){
+  const a = String(key).split("|"), pid = a[0], d = a[1], x = K.nippoCands().todo.find(c => c.pid === pid && c.d === d);
+  if(!x){ say("この分は、もう決めてあるか、日報から消えています。「日報を読み直す」を押してください。", true); render(); return; }
+  S.msg = "";
+  S.ask = {title:"「入れない」にします", yes:"入れない",
+    text: nameOf(pid) + " さん　" + K.dlong(d) + "（日報：" + npHours(x) + "）。ポイントは増えません。一覧から消えます。あとで「入れないにした分」から戻せます。",
+    run:() => done(K.skipWork(pid, d).then(() => logIt(nameOf(pid) + " さんの " + d + "（日報：" + npHours(x) + "）を「入れない」にしました")),
+                   nameOf(pid) + " さんの " + K.dlong(d) + " を「入れない」にしました。")};
+  render();
+}
+function backFromNp(key){
+  const a = String(key).split("|"), pid = a[0], d = a[1];
+  done(K.unskipWork(pid, d).then(() => logIt(nameOf(pid) + " さんの " + d + " を、「入れない」から一覧に戻しました")), nameOf(pid) + " さんの " + K.dlong(d) + " を、一覧に戻しました。");
 }
 
 /* 日曜・祝日に出た人を入れる所：今えらんでいる人と日で、入れてよいか。ok＝入れてよい、ng＝入れられない、t＝下に出す言葉 */
@@ -432,6 +455,8 @@ document.addEventListener("click", e => {
     if(d.tab === "log" && K.NP.state !== "loading" && Date.now() - K.NP.at > 5 * 60e3) loadNp(); }   /* 「記録」を開いた時、5分より前に読んだ日報なら、読み直す */
   else if(t.id === "npReload"){ S.msg = ""; loadNp(); return; }
   else if(d.np){ addFromNp(d.np); return; }
+  else if(d.npno){ skipFromNp(d.npno); return; }
+  else if(d.npback){ S.msg = ""; backFromNp(d.npback); return; }
   else if(d.gm){ S.gm = Number(d.gm); }
   else if(d.rec){ S.fWho = d.rec; S.wWho = d.rec; S.fMonth = 0; S.tab = "log"; S.msg = ""; }
   else if(t.id === "xls"){ toExcel(); return; }

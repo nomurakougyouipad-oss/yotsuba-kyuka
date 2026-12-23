@@ -218,3 +218,4 @@ td.rd{color:var(--red);font-weight:700}
 .bdg{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--plus);color:var(--card);font-size:13px;line-height:20px;text-align:center;vertical-align:1px}
 table.npt td:nth-child(1){width:20%}
 table.npt td:nth-child(2){width:24%}
+.npq{margin:12px 0 2px;font-size:15px;font-weight:700}
