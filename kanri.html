@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="pcdoc">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261224a">
+<link rel="stylesheet" href="style.css?v=20261224b">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261224a"></script>
-<script src="core.js?v=20261224a"></script>
+<script src="config.js?v=20261224b"></script>
+<script src="core.js?v=20261224b"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -615,6 +615,12 @@ function setTabsH(){ const t = document.querySelector(".tabs"); if(t && t.offset
 function fitAll(){ document.querySelectorAll(".tw.stick").forEach(w => { w.classList.remove("fit");
   if(w.offsetParent !== null && w.clientWidth > 0 && w.scrollWidth <= w.clientWidth + 1) w.classList.add("fit"); }); }
 window.addEventListener("resize", () => { setTabsH(); fitAll(); });
+/* 表のはばは、あとから変わることがある（字の形＝フォントが届いた時・中身が増えた時）。そのたびに測り直す。
+   測り直さないと、「入る」と決めたあとで表が広がって、右はしが画面の外に出たままになる */
+if(typeof ResizeObserver !== "undefined"){ const ro = new ResizeObserver(() => fitAll());
+  document.querySelectorAll(".tw.stick, .tw.stick > table").forEach(el => ro.observe(el)); }
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
+window.addEventListener("load", fitAll);
 if(typeof ResizeObserver !== "undefined"){ const t = document.querySelector(".tabs"); if(t) new ResizeObserver(setTabsH).observe(t); }
 
 /* ================== ログイン ================== */

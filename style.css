@@ -159,6 +159,7 @@ html,body.app{max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
 /* 上の止めは、スマホの画面のためのもの。事務所の画面（body.pc）にも効いてしまい、上のボタンと表の見出しが「下に送っても上に残る」形でなくなっていた
    （body が送りの箱あつかいになるため）。事務所の画面では、body の止めを外す（12/24 に気づいて直した） */
 body.app.pc{overflow-x:visible;max-width:none}
+html.pcdoc{overflow-x:visible}   /* 事務所の画面：もし何かが横にはみ出しても、切れて見えなくなるのではなく、横に送れるようにしておく */
 body.app:not(.pc) .wrap,body.app:not(.pc) .wrap > *,body.app:not(.pc) .phone > *{min-width:0;max-width:100%}
 body.app .grid{grid-template-columns:repeat(7,minmax(0,1fr))}          /* カレンダーのマスが、中の字で広がらないように */
 body.app .names,body.app .seg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
