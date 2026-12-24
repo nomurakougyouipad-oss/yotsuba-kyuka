@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261224d">
+<link rel="stylesheet" href="style.css?v=20261224e">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261224d"></script>
-<script src="core.js?v=20261224d"></script>
+<script src="config.js?v=20261224e"></script>
+<script src="core.js?v=20261224e"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -135,6 +135,7 @@
       <p class="hint" id="coNote"></p>
       <div class="cogrid" id="coGrid"></div>
       <div class="acts" style="justify-content:flex-start;margin-top:8px"><button type="submit" class="go" id="minGo">出勤日数と休みの日を保存する</button><span class="hint" id="minSum"></span></div>
+      <p class="hint" id="minState" style="margin-top:6px"></p>
     </form>
     <p class="h3" style="margin-top:22px">祝日</p>
     <p class="hint" id="holNote"></p>
@@ -285,7 +286,7 @@ function render(){
   coHint();
   $("coNote").textContent = "会社の年間休日カレンダーで、休みになっている日のうち、日曜と祝日のほかの日を、月ごとに入れます（例：2, 9, 23。「27-31」のように続けても書けます）。" +
     "入れると、有給の印が「カレンダーの出勤日に休んだ日」にだけつきます（有給の日数は変わりません）。「日ごとの表」では、その日の列にうすい色がつきます。スマホの画面には出ません。";
-  $("minGo").disabled = S.busy;
+  minBtn();
   $("minNote").textContent = Y + "年の、月ごとの「最低これだけは出勤する」日数です（会社の年間休日カレンダーの数）。入れると、スマホのカレンダーの上に出ます。空のままの月は、スマホに出ません。「出勤できる日」は、日曜と祝日をのぞいた日の数です。12か月ぶんを入れると、休みを「会社の休み」と「有給」に自動で分けます（月ごとに、出勤できる日 − 最低出勤日数 までが会社の休み。こえた分が有給）。";
   minSum();
   $("holNote").textContent = Y + "年の祝日です。日曜と重なる祝日は、ポイントから引きません。" + (K.D.holFromDb ? "" : "（今は、アプリに入っている祝日を使っています。足したり消したりすると、データベースに入ります。）");
@@ -529,7 +530,21 @@ function coHint(){
     else el.textContent = p.days.length + "日" + (want != null ? "　合っています" : "");
   }
 }
+/* 保存ボタンは、保存ずみの数とちがう時だけ押せる（まちがえて押すのをふせぐ）。読めない字が入っている時も「変えた」とみなす（押すと、読めない所を知らせる） */
+function minChanged(){
+  for(let m = 1; m <= 12; m++){
+    const a = $("mn" + m).value.trim(); if((a === "" ? null : Number(a)) !== K.minOf(m)) return true;
+    const p = parseCo(m, $("mc" + m).value); if(p.err || p.days.join(",") !== K.coList(m).join(",")) return true;
+  }
+  return false;
+}
+function minBtn(){
+  const ch = minChanged(), any = Array.from({length:12}, (_, i) => i + 1).some(m => K.minOf(m) != null || K.coList(m).length); $("minGo").disabled = S.busy || !ch;
+  $("minState").textContent = ch ? "変えた所があります。まだ保存していません。" : any ? "保存ずみです。数を変えると、ボタンが押せます。" : "数を入れると、ボタンが押せます。";
+  $("minState").classList.toggle("ngt", ch);
+}
 function saveMin(){
+  if(!minChanged()) return;                 /* 変えていない時は、何もしない（Enter を押した時など） */
   const obj = {}, said = [];
   for(let m = 1; m <= 12; m++){
     const raw = $("mn" + m).value.trim(); if(raw === "") continue;
@@ -638,7 +653,7 @@ document.addEventListener("click", e => {
   else return;
   render();
 });
-document.addEventListener("input", e => { const d = e.target && e.target.dataset; if(d && (d.mn || d.mc)){ S.minDirty = true; minSum(); coHint(); } });
+document.addEventListener("input", e => { const d = e.target && e.target.dataset; if(d && (d.mn || d.mc)){ S.minDirty = minChanged(); minSum(); coHint(); minBtn(); } });
 document.addEventListener("change", e => {
   const t = e.target;
   if(t.id === "fWho"){ S.fWho = t.value; } else if(t.id === "fMonth"){ S.fMonth = Number(t.value); }
