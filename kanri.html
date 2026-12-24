@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261224c">
+<link rel="stylesheet" href="style.css?v=20261224d">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261224c"></script>
-<script src="core.js?v=20261224c"></script>
+<script src="config.js?v=20261224d"></script>
+<script src="core.js?v=20261224d"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -190,7 +190,7 @@ function render(){
   const ykCells = p => { const so = soOf(p.id); if(!so) return '<td>−</td><td>−</td>';
     const f5 = K.five(so);
     /* 印を先、数字を後ろに置く（数字の右はしを、たてにそろえるため） */
-    return '<td>' + (f5 > 0 ? '<span class="tag" title="有給が10日以上ある人は、年に5日は有給で休む決まりです">年5日まで あと' + fmt(f5) + '</span> ' : "") + fmt(so.pd) + '</td><td>' +
+    return '<td>' + (f5 > 0 ? '<span class="tag" title="有給が10日以上ある人は、年に最低5日は、有給で休む決まりです">必ず使う有給 あと' + fmt(f5) + '日</span> ' : "") + fmt(so.pd) + '</td><td>' +
       (so.ov > 0 ? '<span class="tag" title="会社の休みも有給も足りない分です。先の月の休みを先に使っています">足りない ' + fmt(so.ov) + '</span> ' : "") + (so.pdLeft == null ? '<span class="tag">日数が未入力</span>' : fmt(so.pdLeft)) + '</td>'; };
   $("listBody").innerHTML = P.length ? P.map(p => { const st = K.startOf(p.id), bk = K.backOf(p.id);
     return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + (st == null ? '<span class="tag">未入力</span>' : fmt(st)) + '</td><td>−' + hn + '</td><td' + (bk ? ' class="pl"' : "") + '>' + (bk ? "＋" + fmt(bk) : "0") +
@@ -198,7 +198,7 @@ function render(){
       '<td><button type="button" class="sm" data-rec="' + esc(p.id) + '">記録を見る</button></td></tr>'; }).join("")
     : '<tr><td colspan="10" class="z">まだ、メンバーが入っていません。「メンバー」で人を足してください。</td></tr>';
   $("listNote").textContent = "のこり ＝ はじめ − 祝日 ＋ 日曜・祝日に出た − 使った。日曜・祝日に出た分は、「記録」で入れます。" + Y + "年の祝日は " + hn + " です。「今月」は " + (tm + 1) + "月です。これから休む日の分も、送った時にへらして数えています。" +
-    (K.minAll() ? "　有給の数は、決まりどおりに自動で分けています（月ごとの会社の休みの数までは会社の休み、こえた分が有給。使わなかった会社の休みは次の月へ）。「年5日まで あと」は、1月〜12月で数えた数です（1月1日に有給をもらう人は、これで合います。入社して半年でもらった年の人は、もらった日から1年で数えるので、事務所で確かめてください）。"
+    (K.minAll() ? "　有給の数は、決まりどおりに自動で分けています（月ごとの会社の休みの数までは会社の休み、こえた分が有給。使わなかった会社の休みは次の月へ）。「必ず使う有給 あと○日」は、1年に最低5日は有給で休む決まりの、のこりの日数です。1月〜12月で数えた数です（1月1日に有給をもらう人は、これで合います。入社して半年でもらった年の人は、もらった日から1年で数えるので、事務所で確かめてください）。"
                 : "　有給の列は、「祝日・出勤日数」で12か月ぶんの最低出勤日数を入れると出ます。");
 
   /* 月ごとの集計 */
@@ -592,7 +592,7 @@ function toExcel(){
     [r.d, K.WD[K.dt(r.d).getDay()], nameOf(r.pid), (r.k === "work" ? K.redName(r.d) + "に出た " : "休み ") + hd(r.amt), r.x ? 0 : (r.k === "work" ? r.amt : -r.amt), K.stamp(r.at), r.by || "", r.x ? "取り消し" : "有効", r.x ? K.stamp(r.x.at) : "", r.x ? (r.x.by || "") : ""].concat(yk ? [ykOf(r).pd] : []))));
   /* 有給の帳面：一人ずつ、有給の日数・とった日・とった日数・のこり。人や月でしぼっていても、1年ぶんを出す（帳面は1年で見る物なので）。
      「もらった日（基準日）」は、アプリでは分からないので、空けてある。事務所で書き入れる */
-  if(yk) add("有給の帳面", [["名前","もらった日（基準日）","有給の日数","とった日数","のこり","年5日まで あと","とった日（半日は「半」）"]].concat(P.map(p => { const so = soOf(p.id);
+  if(yk) add("有給の帳面", [["名前","もらった日（基準日）","有給の日数","とった日数","のこり","必ず使う有給（年5日）あと","とった日（半日は「半」）"]].concat(P.map(p => { const so = soOf(p.id);
     return [p.name, "", so.paid, so.pd, so.pdLeft, K.five(so), so.list.filter(i => i.pd > 0).map(i => dl(i.d) + (i.pd < 1 ? "半" : "")).join("、")]; })));
   const wname = who ? nameOf(who) : "";
   XLSX.writeFile(wb, "休みポイント_" + Y + "年" + (who ? "_" + wname.replace(/[\\/:*?"<>|]/g, "_") : "") + (mon ? "_" + mon + "月" : "") + ".xlsx");
