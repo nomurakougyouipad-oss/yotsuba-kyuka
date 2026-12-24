@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261223h">
+<link rel="stylesheet" href="style.css?v=20261224a">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261223h"></script>
-<script src="core.js?v=20261223h"></script>
+<script src="config.js?v=20261224a"></script>
+<script src="core.js?v=20261224a"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -45,6 +45,7 @@
   <div class="tabs">
     <button type="button" data-tab="list">一覧</button>
     <button type="button" data-tab="month">月ごとの集計</button>
+    <button type="button" data-tab="day">日ごとの表</button>
     <button type="button" data-tab="log">記録</button>
     <button type="button" data-tab="member">メンバー</button>
     <button type="button" data-tab="hol">祝日・出勤日数</button>
@@ -59,11 +60,16 @@
   </div>
 
   <div id="pMonth" hidden>
-    <p class="hint">月ごとに、送って使ったポイントを足した表です。いちばん下の行は、祝日の数です。月の数字を押すと、下にその月の日ごとの表が出ます。</p>
+    <p class="hint">月ごとに、送って使ったポイントを足した表です。上の2行は、月ごとの最低出勤日数と、祝日の数です（全員に同じ数）。月の名前を押すと、その月の「日ごとの表」が開きます。</p>
     <div class="tw stick wide"><table><thead id="mHead"></thead><tbody id="mBody"></tbody></table></div>
-    <p class="h3" id="gTitle" style="margin-top:14px"></p>
-    <div class="tw"><table class="dg"><thead id="gHead"></thead><tbody id="gBody"></tbody></table></div>
-    <p class="hint">「休」＝1日、「半」＝半日、「祝」＝祝日（はじめから引いてある分）、「出」＝日曜・祝日に仕事に出た日。日報の出面表とならべて、1日ずつくらべられます。</p>
+  </div>
+
+  <!-- 日ごとの表（カレンダー）。前は「月ごとの集計」のいちばん下にあって、下まで送らないと見えなかったので、別の画面にした -->
+  <div id="pDay" hidden>
+    <div class="mbtns" id="dMonths" role="group" aria-label="月をえらぶ"></div>
+    <p class="dmin" id="dMin"></p>
+    <div class="tw stick" id="dayTw"><table class="dg"><thead id="gHead"></thead><tbody id="gBody"></tbody></table></div>
+    <p class="hint" id="dNote"></p>
   </div>
 
   <div id="pLog" hidden>
@@ -161,7 +167,7 @@ function render(){
   if(!K.D.ready.people || !K.D.ready.hol || !K.D.ready.rec){ return; }
   show("scMain");
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
-  $("pList").hidden = S.tab !== "list"; $("pMonth").hidden = S.tab !== "month"; $("pLog").hidden = S.tab !== "log";
+  $("pList").hidden = S.tab !== "list"; $("pMonth").hidden = S.tab !== "month"; $("pDay").hidden = S.tab !== "day"; $("pLog").hidden = S.tab !== "log";
   $("pMember").hidden = S.tab !== "member"; $("pHol").hidden = S.tab !== "hol";
   const m = $("msg"); m.hidden = !S.msg; m.textContent = S.msg; m.className = "msg" + (S.ng ? " ng" : "");
   renderAsk();
@@ -193,17 +199,32 @@ function render(){
 
   /* 月ごとの集計 */
   const M12 = Array.from({length:12}, (_, i) => i);
-  $("mHead").innerHTML = '<tr><th>名前</th>' + M12.map(i => '<th><button type="button" data-gm="' + i + '" aria-pressed="' + (i === S.gm) + '">' + (i + 1) + '月</button></th>').join("") + '<th>合計</th></tr>';
-  $("mBody").innerHTML = P.map(p => '<tr><td><b>' + esc(p.name) + '</b></td>' + M12.map(i => { const v = K.usedOf(p.id, i); return '<td' + (v ? "" : ' class="z"') + '>' + (v ? fmt(v) : "−") + '</td>'; }).join("") +
-    '<td class="b">' + fmt(K.usedOf(p.id)) + '</td></tr>').join("") +
-    '<tr><td>祝日（全員）</td>' + M12.map(i => { const v = K.holIn(i); return '<td' + (v ? "" : ' class="z"') + '>' + (v || "−") + '</td>'; }).join("") + '<td><b>' + hn + '</b></td></tr>';
+  $("mHead").innerHTML = '<tr><th>名前</th>' + M12.map(i => '<th><button type="button" data-gm="' + i + '" title="' + (i + 1) + '月の日ごとの表を開く">' + (i + 1) + '月</button></th>').join("") + '<th>合計</th></tr>';
+  /* 上の2行は、全員に同じ数：月ごとの最低出勤日数（「祝日・出勤日数」で入れた数。入っていない月は「−」。合計は12か月そろっている時だけ）と、祝日の数。
+     前はいちばん下にあったが、51人の下まで送らないと見えないので、上に置いた */
+  $("mBody").innerHTML =
+    '<tr class="minrow"><td>最低出勤日数</td>' + M12.map(i => { const v = K.minOf(i + 1); return '<td' + (v == null ? ' class="z"' : "") + '>' + (v == null ? "−" : v) + '</td>'; }).join("") +
+    '<td><b>' + (K.minAll() ? M12.reduce((a, i) => a + K.minOf(i + 1), 0) : "−") + '</b></td></tr>' +
+    '<tr class="minrow"><td>祝日（全員）</td>' + M12.map(i => { const v = K.holIn(i); return '<td' + (v ? "" : ' class="z"') + '>' + (v || "−") + '</td>'; }).join("") + '<td><b>' + hn + '</b></td></tr>' +
+    P.map(p => '<tr><td><b>' + esc(p.name) + '</b></td>' + M12.map(i => { const v = K.usedOf(p.id, i); return '<td' + (v ? "" : ' class="z"') + '>' + (v ? fmt(v) : "−") + '</td>'; }).join("") +
+    '<td class="b">' + fmt(K.usedOf(p.id)) + '</td></tr>').join("");
 
   /* 日ごとの表 */
-  const days = daysOf(S.gm);
-  $("gTitle").textContent = (S.gm + 1) + "月の日ごとの表";
-  $("gHead").innerHTML = '<tr><th>名前</th>' + days.map(ds => '<th' + (K.isSun(ds) || K.D.hol[ds] ? ' class="r"' : "") + '>' + K.dt(ds).getDate() + '<br>' + K.WD[K.dt(ds).getDay()] + '</th>').join("") + '<th>計</th></tr>';
-  $("gBody").innerHTML = P.map(p => '<tr><td>' + esc(p.name) + '</td>' + days.map(ds => { const c = cellOf(p.id, ds);
-    return '<td' + (c.cls ? ' class="' + c.cls + '"' : "") + '>' + c.t + '</td>'; }).join("") + '<td><b>' + fmt(K.usedOf(p.id, S.gm)) + '</b></td></tr>').join("");
+  const days = daysOf(S.gm), gmin = K.minOf(S.gm + 1), gw = K.workableIn(S.gm + 1);
+  $("dMonths").innerHTML = M12.map(i => '<button type="button" data-gm="' + i + '" aria-pressed="' + (i === S.gm) + '">' + (i + 1) + '月</button>').join("");
+  /* その月の最低出勤日数（スマホのカレンダーの上と同じ文）。入っていない月は、入れる場所を知らせる */
+  $("dMin").innerHTML = gmin == null ? (S.gm + 1) + '月の最低出勤日数は、まだ入っていません（「祝日・出勤日数」で入れます）。'
+    : (S.gm + 1) + '月は、最低 <b>' + gmin + '日</b> 出勤します<span>出勤できる日 ' + gw + '日 ／ 会社の休み ' + Math.max(0, gw - gmin) + '日</span>';
+  /* 「出勤」＝その月の出勤の予定（スマホの「今の予定」と同じ数え方）。最低出勤日数より少ない人は、色をつける */
+  const planIn = pid => { const so = soOf(pid); return gw - (so ? so.byM[S.gm].co + so.byM[S.gm].ov : K.usedOf(pid, S.gm)) + K.backOf(pid, S.gm); };
+  $("gHead").innerHTML = '<tr><th>名前</th>' + days.map(ds => '<th' + (K.isSun(ds) || K.D.hol[ds] ? ' class="r"' : "") + '>' + K.dt(ds).getDate() + '<br>' + K.WD[K.dt(ds).getDay()] + '</th>').join("") + '<th>休み</th><th>出勤</th></tr>';
+  $("gBody").innerHTML = P.map(p => { const pl = planIn(p.id), short = gmin != null && pl < gmin;
+    return '<tr><td>' + esc(p.name) + '</td>' + days.map(ds => { const c = cellOf(p.id, ds);
+      return '<td' + (c.cls ? ' class="' + c.cls + '"' : "") + '>' + c.t + '</td>'; }).join("") + '<td><b>' + fmt(K.usedOf(p.id, S.gm)) + '</b></td>' +
+      '<td class="att' + (short ? " ngc" : "") + '"' + (short ? ' title="最低 ' + gmin + '日より ' + fmt(gmin - pl) + '日 少ない"' : "") + '>' + fmt(pl) + '</td></tr>'; }).join("");
+  $("dNote").textContent = "「休」＝1日、「半」＝半日、「祝」＝祝日（はじめから引いてある分）、「出」＝日曜・祝日に仕事に出た日。「休み」＝その月に使ったポイント。「出勤」＝その月の出勤の予定（出勤できる日 − 休み ＋ 日曜・祝日に出た日" +
+    (K.minAll() ? "。有給で休む日は、出勤に数えます" : "") + "）。" + (gmin != null ? "最低出勤日数より少ない人は、色がつきます。" : "") + "日報の出面表とならべて、1日ずつくらべられます。";
+
 
   /* 日報で、日曜・祝日に出ている人（日報を読むだけ読んで出す） */
   renderNp();
@@ -260,6 +281,7 @@ function render(){
   const hs = Object.keys(K.D.hol).sort();
   $("holBody").innerHTML = hs.length ? hs.map(ds => '<tr><td>' + Y + "/" + dl(ds) + '</td><td>' + esc(K.D.hol[ds]) + '</td><td>' + (K.isHol(ds) ? "引く（1）" : "引かない（日曜）") +
     '</td><td><button type="button" class="sm" data-holdel="' + ds + '">消す</button></td></tr>').join("") : '<tr><td colspan="4" class="z">祝日が入っていません。</td></tr>';
+  setTabsH(); fitAll();
 }
 const daysOf = m => { const n = new Date(Y, m + 1, 0).getDate(); return Array.from({length:n}, (_, k) => Y + "-" + K.pad(m + 1) + "-" + K.pad(k + 1)); };
 function cellOf(pid, ds){
@@ -540,7 +562,7 @@ document.addEventListener("click", e => {
   else if(d.np){ addFromNp(d.np); return; }
   else if(d.npno){ skipFromNp(d.npno); return; }
   else if(d.npback){ S.msg = ""; backFromNp(d.npback); return; }
-  else if(d.gm){ S.gm = Number(d.gm); }
+  else if(d.gm){ S.gm = Number(d.gm); S.tab = "day"; S.msg = ""; }
   else if(d.rec){ S.fWho = d.rec; S.wWho = d.rec; S.fMonth = 0; S.tab = "log"; S.msg = ""; }
   else if(t.id === "xls"){ toExcel(); return; }
   else if(t.id === "bulkCheck"){ S.bulk = bulkPlan(); S.msg = ""; if(!S.bulk.n && !S.bulk.bad.length){ S.bulk = null; say("名前を、1行に1人ずつ入れてください。", true); } }
@@ -589,7 +611,10 @@ document.addEventListener("submit", e => {
 
 /* ================== 上のボタンと表の見出しを、スクロールしても上に残す ================== */
 function setTabsH(){ const t = document.querySelector(".tabs"); if(t && t.offsetHeight) document.documentElement.style.setProperty("--tabs-h", t.offsetHeight + "px"); }
-window.addEventListener("resize", setTabsH);
+/* 表が画面の横はばに全部入る時だけ、見出しの行を上に残す（.fit を付ける）。入らない時は、表の中で横に送れる。今見えている画面の表だけ測る */
+function fitAll(){ document.querySelectorAll(".tw.stick").forEach(w => { w.classList.remove("fit");
+  if(w.offsetParent !== null && w.clientWidth > 0 && w.scrollWidth <= w.clientWidth + 1) w.classList.add("fit"); }); }
+window.addEventListener("resize", () => { setTabsH(); fitAll(); });
 if(typeof ResizeObserver !== "undefined"){ const t = document.querySelector(".tabs"); if(t) new ResizeObserver(setTabsH).observe(t); }
 
 /* ================== ログイン ================== */
