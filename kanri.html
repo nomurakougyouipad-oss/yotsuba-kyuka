@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261224b">
+<link rel="stylesheet" href="style.css?v=20261224c">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261224b"></script>
-<script src="core.js?v=20261224b"></script>
+<script src="config.js?v=20261224c"></script>
+<script src="core.js?v=20261224c"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -130,7 +130,11 @@
     <p class="hint" id="minNote"></p>
     <form id="minForm">
       <div class="mingrid" id="minGrid"></div>
-      <div class="acts" style="justify-content:flex-start;margin-top:8px"><button type="submit" class="go" id="minGo">出勤日数を保存する</button><span class="hint" id="minSum"></span></div>
+      <!-- 会社の年間休日カレンダーの「休みの日」（日曜・祝日のほか）。有給の印を、カレンダーの出勤日に休んだ日にだけつけるために使う。スマホの画面には出さない -->
+      <p class="h3" style="margin-top:16px">会社カレンダーの休みの日（日曜・祝日のほか）</p>
+      <p class="hint" id="coNote"></p>
+      <div class="cogrid" id="coGrid"></div>
+      <div class="acts" style="justify-content:flex-start;margin-top:8px"><button type="submit" class="go" id="minGo">出勤日数と休みの日を保存する</button><span class="hint" id="minSum"></span></div>
     </form>
     <p class="h3" style="margin-top:22px">祝日</p>
     <p class="hint" id="holNote"></p>
@@ -217,12 +221,13 @@ function render(){
     : (S.gm + 1) + '月は、最低 <b>' + gmin + '日</b> 出勤します<span>出勤できる日 ' + gw + '日 ／ 会社の休み ' + Math.max(0, gw - gmin) + '日</span>';
   /* 「出勤」＝その月の出勤の予定（スマホの「今の予定」と同じ数え方）。最低出勤日数より少ない人は、色をつける */
   const planIn = pid => { const so = soOf(pid); return gw - (so ? so.byM[S.gm].co + so.byM[S.gm].ov : K.usedOf(pid, S.gm)) + K.backOf(pid, S.gm); };
-  $("gHead").innerHTML = '<tr><th>名前</th>' + days.map(ds => '<th' + (K.isSun(ds) || K.D.hol[ds] ? ' class="r"' : "") + '>' + K.dt(ds).getDate() + '<br>' + K.WD[K.dt(ds).getDay()] + '</th>').join("") + '<th>休み</th><th>出勤</th></tr>';
+  $("gHead").innerHTML = '<tr><th>名前</th>' + days.map(ds => '<th' + (K.isSun(ds) || K.D.hol[ds] ? ' class="r"' : K.isCo(ds) ? ' class="co" title="会社カレンダーの休みの日"' : "") + '>' + K.dt(ds).getDate() + '<br>' + K.WD[K.dt(ds).getDay()] + '</th>').join("") + '<th>休み</th><th>出勤</th></tr>';
   $("gBody").innerHTML = P.map(p => { const pl = planIn(p.id), short = gmin != null && pl < gmin;
     return '<tr><td>' + esc(p.name) + '</td>' + days.map(ds => { const c = cellOf(p.id, ds);
       return '<td' + (c.cls ? ' class="' + c.cls + '"' : "") + '>' + c.t + '</td>'; }).join("") + '<td><b>' + fmt(K.usedOf(p.id, S.gm)) + '</b></td>' +
       '<td class="att' + (short ? " ngc" : "") + '"' + (short ? ' title="最低 ' + gmin + '日より ' + fmt(gmin - pl) + '日 少ない"' : "") + '>' + fmt(pl) + '</td></tr>'; }).join("");
-  $("dNote").textContent = "「休」＝1日、「半」＝半日、「祝」＝祝日（はじめから引いてある分）、「出」＝日曜・祝日に仕事に出た日。「休み」＝その月に使ったポイント。「出勤」＝その月の出勤の予定（出勤できる日 − 休み ＋ 日曜・祝日に出た日" +
+  $("dNote").textContent = "「休」＝1日、「半」＝半日、" + (K.minAll() ? "「有」と黄色＝有給で休んだ日、" : "") + "「祝」＝祝日（はじめから引いてある分）、「出」＝日曜・祝日に仕事に出た日。" +
+    (K.coList(S.gm + 1).length ? "うすい赤の列＝会社カレンダーの休みの日（この画面だけ。スマホには出ません）。" : "") + "「休み」＝その月に使ったポイント。「出勤」＝その月の出勤の予定（出勤できる日 − 休み ＋ 日曜・祝日に出た日" +
     (K.minAll() ? "。有給で休む日は、出勤に数えます" : "") + "）。" + (gmin != null ? "最低出勤日数より少ない人は、色がつきます。" : "") + "日報の出面表とならべて、1日ずつくらべられます。";
 
 
@@ -270,10 +275,16 @@ function render(){
   if(!$("minGrid").children.length){
     $("minGrid").innerHTML = Array.from({length:12}, (_, i) => '<div><label for="mn' + (i + 1) + '">' + (i + 1) + '月</label><input type="number" inputmode="numeric" min="1" max="31" step="1" id="mn' + (i + 1) + '" data-mn="' + (i + 1) + '"><small id="mw' + (i + 1) + '"></small></div>').join("");
   }
+  if(!$("coGrid").children.length){
+    $("coGrid").innerHTML = Array.from({length:12}, (_, i) => '<div><label for="mc' + (i + 1) + '">' + (i + 1) + '月</label><input type="text" inputmode="numeric" autocomplete="off" id="mc' + (i + 1) + '" data-mc="' + (i + 1) + '" placeholder="例：2, 9, 23"><small id="mcw' + (i + 1) + '"></small></div>').join("");
+  }
   for(let m = 1; m <= 12; m++){
-    if(!S.minDirty){ const v = K.minOf(m); $("mn" + m).value = v == null ? "" : v; }
+    if(!S.minDirty){ const v = K.minOf(m); $("mn" + m).value = v == null ? "" : v; $("mc" + m).value = K.coList(m).join(", "); }
     $("mw" + m).textContent = "出勤できる日 " + K.workableIn(m) + "日";
   }
+  coHint();
+  $("coNote").textContent = "会社の年間休日カレンダーで、休みになっている日のうち、日曜と祝日のほかの日を、月ごとに入れます（例：2, 9, 23。「27-31」のように続けても書けます）。" +
+    "入れると、有給の印が「カレンダーの出勤日に休んだ日」にだけつきます（有給の日数は変わりません）。「日ごとの表」では、その日の列にうすい色がつきます。スマホの画面には出ません。";
   $("minGo").disabled = S.busy;
   $("minNote").textContent = Y + "年の、月ごとの「最低これだけは出勤する」日数です（会社の年間休日カレンダーの数）。入れると、スマホのカレンダーの上に出ます。空のままの月は、スマホに出ません。「出勤できる日」は、日曜と祝日をのぞいた日の数です。12か月ぶんを入れると、休みを「会社の休み」と「有給」に自動で分けます（月ごとに、出勤できる日 − 最低出勤日数 までが会社の休み。こえた分が有給）。";
   minSum();
@@ -286,7 +297,9 @@ function render(){
 const daysOf = m => { const n = new Date(Y, m + 1, 0).getDate(); return Array.from({length:n}, (_, k) => Y + "-" + K.pad(m + 1) + "-" + K.pad(k + 1)); };
 function cellOf(pid, ds){
   const r = K.restOn(pid, ds), w = K.workOn(pid, ds);
-  return r ? {cls: r.amt === K.RULE.half ? "hf" : "f", t: r.amt === K.RULE.half ? "半" : "休"} : w ? {cls:"wk", t:"出"} : K.isHol(ds) ? {cls:"g", t:"祝"} : K.isSun(ds) ? {cls:"g", t:""} : {cls:"", t:""};
+  if(r){ const so = soOf(pid), it = so && so.by[r.id], yk = !!it && it.pd >= r.amt, half = r.amt === K.RULE.half;   /* まるごと有給の休みは「有」（半日は「半」のまま、色で分ける） */
+    return {cls: yk ? (half ? "ykh" : "yk") : (half ? "hf" : "f"), t: half ? "半" : yk ? "有" : "休"}; }
+  return w ? {cls:"wk", t:"出"} : K.isHol(ds) ? {cls:"g", t:"祝"} : K.isSun(ds) ? {cls:"g", t:""} : K.isCo(ds) ? {cls:"co", t:""} : {cls:"", t:""};
 }
 /* 何かを変える前に見る：その人の休みで、有給に変わる日があれば、文にして返す（なければ ""） */
 function ykAfter(pid, opt){
@@ -492,6 +505,30 @@ function minSum(){
   let free = 0; for(let m = 1; m <= 12; m++){ const v = Number($("mn" + m).value); if(v > 0) free += Math.max(0, K.workableIn(m) - v); }
   $("minSum").textContent = n ? "入れた月：" + n + "か月　合計 " + sum + "日" + (n === 12 ? "（1年ぶん）　この数だと、会社の休み（日曜・祝日のほか）は、1年で " + free + "日です" : "") : "";
 }
+/* 「2, 9, 23」「27-31」「２、９」などを、その月の日にちのならびにする。読めない時は {err:"…"} */
+function parseCo(m, raw){
+  const txt = String(raw || "").normalize("NFKC").trim(); if(!txt) return {days:[]};
+  const last = new Date(Y, m, 0).getDate(), set = {};
+  for(const tok of txt.split(/[^0-9\-~〜]+/).filter(Boolean)){
+    const r = tok.split(/[-~〜]/).filter(x => x !== ""); const a = Number(r[0]), b = r.length > 1 ? Number(r[1]) : a;
+    if(r.length > 2 || !Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > last) return {err: m + "月の「" + tok + "」が読めません。日にちを、カンマで区切って入れてください（例：2, 9, 23）。"};
+    for(let d = a; d <= b; d++){ const ds = Y + "-" + K.pad(m) + "-" + K.pad(d);
+      if(K.isRed(ds)) return {err: m + "月" + d + "日は、" + K.redName(ds) + "です。日曜と祝日は、入れなくてよいです（はじめから休みです）。"};
+      set[d] = 1; }
+  }
+  return {days: Object.keys(set).map(Number).sort((x, y) => x - y)};
+}
+/* 会社の休みの日：月ごとに「○日」と、最低出勤日数と合っているかを、入れながら出す */
+function coHint(){
+  for(let m = 1; m <= 12; m++){ const el = $("mcw" + m); if(!el) return;
+    const p = parseCo(m, $("mc" + m).value), mn = Number($("mn" + m).value), want = mn > 0 ? K.workableIn(m) - mn : null;
+    el.className = ""; 
+    if(p.err){ el.textContent = "読めません"; el.className = "ngs"; }
+    else if(!p.days.length) el.textContent = want == null ? "" : "まだ入っていません（" + want + "日のはず）";
+    else if(want != null && p.days.length !== want){ el.textContent = p.days.length + "日（" + want + "日のはず）"; el.className = "ngs"; }
+    else el.textContent = p.days.length + "日" + (want != null ? "　合っています" : "");
+  }
+}
 function saveMin(){
   const obj = {}, said = [];
   for(let m = 1; m <= 12; m++){
@@ -501,16 +538,29 @@ function saveMin(){
     if(v > w){ say(m + "月は、日曜と祝日をのぞくと " + w + "日です。" + v + "日は入れられません。", true); render(); return; }
     obj[K.mKey(m)] = v; said.push(m + "月" + v);
   }
-  const go = () => done(K.setMinDays(obj).then(() => logIt(said.length ? "月ごとの最低出勤日数を入れました：" + said.join("、") : "月ごとの最低出勤日数を、全部空にしました")),
-       said.length ? "出勤日数を保存しました。スマホのカレンダーの上に出ます。" : "出勤日数を、全部空にしました。").then(ok => { if(ok){ S.minDirty = false; render(); } });
-  /* もう送ってある休みの「会社の休み／有給」が、この保存で変わる人を数える。変わる時は、保存する前にたしかめる */
-  let up = 0, down = 0, on = 0;
-  K.peopleList(true).forEach(p => { const b = K.sortRests(p.id), a = K.sortRests(p.id, null, {min:obj});
-    if(!b && a && a.pd > 0) on++; else if(b && a && a.pd > b.pd) up++; else if(b && ((a && a.pd < b.pd) || (!a && b.pd > 0))) down++; });
-  if(!up && !down && !on){ go(); return; }
+  /* 会社カレンダーの休みの日。最低出勤日数が入っている月は、日数が合っていないと保存しない（出勤できる日 − 最低出勤日数 ＝ 会社の休みの日数） */
+  const co = {}; let coN = 0;
+  for(let m = 1; m <= 12; m++){
+    const p = parseCo(m, $("mc" + m).value); if(p.err){ say(p.err, true); render(); return; }
+    if(!p.days.length) continue;
+    const mn = obj[K.mKey(m)], want = mn ? K.workableIn(m) - mn : null;
+    if(want != null && p.days.length !== want){ say(m + "月：会社の休みの日は " + want + "日 のはずです（出勤できる日 " + K.workableIn(m) + " − 最低出勤日数 " + mn + "）。入っているのは " + p.days.length + "日 です。", true); render(); return; }
+    co[K.mKey(m)] = p.days.join(","); coN += p.days.length;
+  }
+  const go = () => done(K.setCal(obj, co).then(() => logIt((said.length ? "月ごとの最低出勤日数を入れました：" + said.join("、") : "月ごとの最低出勤日数を、全部空にしました") + "／会社カレンダーの休みの日：" + (coN ? coN + "日" : "なし"))),
+       said.length || coN ? "保存しました。出勤日数は、スマホのカレンダーの上に出ます。" : "出勤日数と休みの日を、全部空にしました。").then(ok => { if(ok){ S.minDirty = false; render(); } });
+  /* もう送ってある休みの「会社の休み／有給」が、この保存で変わる人を数える。変わる時は、保存する前にたしかめる。
+     moved＝有給の日数は同じだが、有給の印がつく日が入れかわる人（会社の休みの日を入れた・変えた時） */
+  let up = 0, down = 0, on = 0, moved = 0;
+  const sig = so => so ? so.list.filter(i => i.pd > 0).map(i => (i.id || i.d) + ":" + i.pd).join("|") : "";
+  K.peopleList(true).forEach(p => { const b = K.sortRests(p.id), a = K.sortRests(p.id, null, {min:obj, co});
+    if(!b && a && a.pd > 0) on++; else if(b && a && a.pd > b.pd) up++; else if(b && ((a && a.pd < b.pd) || (!a && b.pd > 0))) down++;
+    else if(b && a && sig(b) !== sig(a)) moved++; });
+  if(!up && !down && !on && !moved){ go(); return; }
   S.ask = {title:"もう送ってある休みの分け方が変わります", yes:"保存する", run:go,
     text:(on ? "12か月ぶんがそろうので、もう送ってある休みも「会社の休み」と「有給」に分かれます（有給になる休みがある人：" + on + "名）。" : "") +
-         (up ? "有給の日数が増える人：" + up + "名。" : "") + (down ? "有給の日数がへる人：" + down + "名。" : "") + "本人のスマホにも、新しい分け方で出ます。保存しますか？"};
+         (up ? "有給の日数が増える人：" + up + "名。" : "") + (down ? "有給の日数がへる人：" + down + "名。" : "") +
+         (moved ? "有給の日数は同じで、有給の印がつく日が入れかわる人：" + moved + "名。" : "") + "本人のスマホにも、新しい分け方で出ます。保存しますか？"};
   render();
 }
 function holWrite(next, what, okText){
@@ -588,7 +638,7 @@ document.addEventListener("click", e => {
   else return;
   render();
 });
-document.addEventListener("input", e => { if(e.target && e.target.dataset && e.target.dataset.mn){ S.minDirty = true; minSum(); } });
+document.addEventListener("input", e => { const d = e.target && e.target.dataset; if(d && (d.mn || d.mc)){ S.minDirty = true; minSum(); coHint(); } });
 document.addEventListener("change", e => {
   const t = e.target;
   if(t.id === "fWho"){ S.fWho = t.value; } else if(t.id === "fMonth"){ S.fMonth = Number(t.value); }

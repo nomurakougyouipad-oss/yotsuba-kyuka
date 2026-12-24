@@ -39,7 +39,7 @@ const YEAR = Math.max(RULE.startYear, new Date().getFullYear());
 const stamp = ms => { if(!ms) return "…"; const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 
 /* ================== データ（読みこんだもの） ================== */
-const D = { people:{}, hol:{}, holFromDb:false, minDays:{}, rec:{}, devlock:{}, ready:{} };
+const D = { people:{}, hol:{}, holFromDb:false, minDays:{}, coDays:{}, rec:{}, devlock:{}, ready:{} };
 
 /* ================== 計算。のこり＝はじめ − 祝日 ＋ 日曜・祝日に出た − 使った ================== */
 const isHol = ds => !!D.hol[ds] && !isSun(ds);                       /* ポイントから引く祝日（日曜と重なる日はのぞく） */
@@ -99,6 +99,7 @@ function watch(cb, who){
   db.ref("holidays/" + YEAR).on("value", s => {
     const v = s.val(); D.holFromDb = !!v; D.hol = v || HOLIDAYS_BUILTIN[YEAR] || {}; D.ready.hol = true; cb(); });
   db.ref("holidays/minDays/" + YEAR).on("value", s => { D.minDays = s.val() || {}; cb(); });
+  db.ref("holidays/coDays/" + YEAR).on("value", s => { D.coDays = s.val() || {}; cb(); });
   if(who === "all") db.ref("rec/" + YEAR).on("value", s => { D.rec = s.val() || {}; D.ready.rec = true; cb(); });
   else if(who) watchRec(cb, who);
 }
@@ -223,12 +224,24 @@ const minOf = m => { const v = Number((D.minDays || {})[mKey(m)]); return v > 0 
 /* その月の、日曜でも祝日でもない日の数（＝出勤できる日の数。最低出勤日数は、これより多くできない） */
 const workableIn = m => { let n = 0; const last = new Date(YEAR, m, 0).getDate(); for(let d = 1; d <= last; d++) if(!isRed(YEAR + "-" + pad(m) + "-" + pad(d))) n++; return n; };
 function setMinDays(obj){ return db.ref("holidays/minDays/" + YEAR).set(obj && Object.keys(obj).length ? obj : null); }
+/* ---- 会社の年間休日カレンダーの「休みの日」（日曜・祝日のほかの分。2027年は42日）----
+   置き場：holidays/coDays/{年}/m01〜m12 ＝ "2,9,23" のように、その月の日にちをカンマでならべた文字。事務所が「祝日・出勤日数」で入れる。
+   使い道は2つだけ：①有給の印を、カレンダーの「出勤日」に休んだ日にだけつける（sortRests）②事務所の「日ごとの表」で、その列に色をつける。
+   スマホの画面には出さない（k さんの決まり：よつばカレンダーは見せない。スマホは計算に使うだけ）。
+   入っていない月は、今までどおり（日付の古い順に会社の休み→有給） */
+const coList = (m, tbl) => { const v = (tbl || D.coDays || {})[mKey(m)]; return typeof v === "string" && v ? v.split(",").map(Number).filter(n => n > 0) : []; };
+const isCo = (ds, tbl) => { const d = dt(ds); return !isRed(ds) && coList(d.getMonth() + 1, tbl).indexOf(d.getDate()) >= 0; };
+/* 最低出勤日数と、会社の休みの日を、いっしょに保存する（かたほうだけ変わって、数が合わなくなるのをふせぐ） */
+function setCal(minObj, coObj){ const up = {}; up["minDays/" + YEAR] = minObj && Object.keys(minObj).length ? minObj : null; up["coDays/" + YEAR] = coObj && Object.keys(coObj).length ? coObj : null;
+  return db.ref("holidays").update(up); }
 
 /* ================== 休みの振り分け（会社の休み／有給） ==================
    決まり（2026-12-23 k さん「はい」）。送り方は今までのまま。アプリが、決まりどおりに自動で分ける。
    ・月ごとの「会社の休みの数」＝ その月の出勤できる日 − 最低出勤日数
    ・月ごとに見る。その月に使える会社の休み ＝ 前の月までののこり ＋ その月の会社の休みの数 ＋ その月に日曜・祝日に出た分（＋）
    ・その月に休んだ日を、日付の古い順に見ていく。会社の休みがのこっていれば「会社の休み」。なければ「有給」
+     ただし、会社カレンダーの休みの日（coDays）に休んだ分は、先に「会社の休み」にする（有給は、出勤する日にしか使えないため。12/24）。
+     日数は変わらない。有給の印がつく日が、カレンダーの出勤日のほうに寄るだけ
    ・使わなかった会社の休みは、次の月にまわる（日曜・祝日に出た分は、出た月から使える。同じ月なら、出た日より前の休みにも使える。前の月には戻らない）
    ・有給も会社の休みも足りない分は「そのほか」（ov）。先の月の会社の休みを先に使う形なので、事務所に知らせる
    ・有給の日数が入っていない人は、会社の休みをこえた分を全部「有給」と数える（のこりは出せない）
@@ -243,25 +256,28 @@ const minAll = tbl => { for(let m = 1; m <= 12; m++) if(minIn(m, tbl) == null) r
 const quotaOf = (m, tbl) => Math.max(0, workableIn(m) - minIn(m, tbl));          /* その月の、会社の休みの数（m は 1〜12） */
 const quotaYear = tbl => { let n = 0; for(let m = 1; m <= 12; m++) n += quotaOf(m, tbl); return n; };
 /* extra＝まだ送っていない休み（[{d, amt}]）。スマホで「えらんだ日を送ったら、どうなるか」を先に見せるために足す。
-   opt.omit＝ないものとして見る記録の id（取り消す前に見る）。opt.min＝ためしに見る最低出勤日数の表（保存する前に見る） */
+   opt.omit＝ないものとして見る記録の id（取り消す前に見る）。opt.min＝ためしに見る最低出勤日数の表、opt.co＝ためしに見る会社の休みの日の表（保存する前に見る） */
 function sortRests(pid, extra, opt){
-  const tbl = opt && opt.min, omit = opt && opt.omit;
+  const tbl = opt && opt.min, omit = opt && opt.omit, cot = opt && opt.co;
   if(!minAll(tbl)) return null;
   const evs = recsOf(pid).filter(r => live(r) && r.id !== omit).map(r => ({id:r.id, d:r.d, k:r.k, amt:r.amt, at:r.at || 0}))
     .concat((extra || []).map(x => ({id:null, d:x.d, k:"rest", amt:x.amt, at:Infinity})))
     .sort((a, b) => a.d.localeCompare(b.d) || a.at - b.at);
   const paid = paidOf(pid), by = {}, list = [], byM = Array.from({length:12}, () => ({co:0, pd:0, ov:0}));
-  let bank = 0, pdLeft = paid, mi = 0, co = 0, pd = 0, ov = 0;
-  const wkM = Array(12).fill(0); evs.forEach(e => { if(e.k === "work") wkM[dt(e.d).getMonth()] += e.amt; });   /* 月ごとの、日曜・祝日に出た分 */
-  evs.forEach(e => {
-    if(e.k === "work") return;
-    const m0 = dt(e.d).getMonth();
-    while(mi <= m0){ bank += quotaOf(mi + 1, tbl) + wkM[mi]; mi++; }                  /* その月までの、会社の休み（出た分もふくむ）を足す */
-    const c = Math.min(bank, e.amt); bank -= c; let rem = e.amt - c;
-    const p = pdLeft == null ? rem : Math.min(pdLeft, rem); if(pdLeft != null) pdLeft -= p; rem -= p;
-    const it = {id:e.id, d:e.d, amt:e.amt, co:c, pd:p, ov:rem}; list.push(it); if(e.id) by[e.id] = it;
-    co += c; pd += p; ov += rem; byM[m0].co += c; byM[m0].pd += p; byM[m0].ov += rem;
-  });
+  let bank = 0, pdLeft = paid, co = 0, pd = 0, ov = 0;
+  const wkM = Array(12).fill(0), restM = Array.from({length:12}, () => []);          /* 月ごとの、日曜・祝日に出た分と、休み */
+  evs.forEach(e => { const m0 = dt(e.d).getMonth(); if(e.k === "work") wkM[m0] += e.amt; else restM[m0].push(e); });
+  for(let m0 = 0; m0 < 12; m0++){
+    bank += quotaOf(m0 + 1, tbl) + wkM[m0];                                          /* その月までの、会社の休み（出た分もふくむ）を足す */
+    const rs = restM[m0]; if(!rs.length) continue;
+    rs.filter(e => isCo(e.d, cot)).concat(rs.filter(e => !isCo(e.d, cot))).forEach(e => {   /* 会社カレンダーの休みの日の分が先。あとは日付の古い順 */
+      const c = Math.min(bank, e.amt); bank -= c; let rem = e.amt - c;
+      const p = pdLeft == null ? rem : Math.min(pdLeft, rem); if(pdLeft != null) pdLeft -= p; rem -= p;
+      const it = {id:e.id, d:e.d, amt:e.amt, co:c, pd:p, ov:rem}; list.push(it); if(e.id) by[e.id] = it;
+      co += c; pd += p; ov += rem; byM[m0].co += c; byM[m0].pd += p; byM[m0].ov += rem;
+    });
+  }
+  list.sort((a, b) => a.d.localeCompare(b.d));
   const coYear = quotaYear(tbl) + evs.filter(e => e.k === "work").reduce((a, e) => a + e.amt, 0);
   return {by, list, co, pd, ov, paid, pdLeft, coYear, coLeft: coYear - co, byM};
 }
@@ -346,7 +362,7 @@ function nippoCands(){
   return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,

@@ -253,3 +253,16 @@ table.npt td:nth-child(2){width:24%}
 .dg td.att{font-weight:700;font-variant-numeric:tabular-nums}
 .dg td.ngc{color:var(--no);background:var(--no-bg)}
 tr.minrow td{background:var(--paper);font-weight:700} tr.minrow td.z{font-weight:400}
+
+/* ===== 事務所：会社カレンダーの休みの日 ===== */
+.cogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:8px 0 2px}
+.cogrid > div{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;column-gap:6px}
+.cogrid label{font-weight:700;font-size:14px}
+.cogrid input{font-size:16px}
+.cogrid small{grid-column:2;color:var(--muted);font-size:12px;margin-top:1px;min-height:16px}
+.cogrid small.ngs{color:var(--no);font-weight:700}
+@media (max-width:760px){.cogrid{grid-template-columns:1fr}}
+/* 日ごとの表：会社カレンダーの休みの日の列（うすい赤）と、有給で休んだ日（黄色） */
+.dg th.co{color:var(--red);background:#F8E7E3;background:color-mix(in srgb,var(--red) 13%,var(--card))}
+.dg td.co{background:#F8E7E3;background:color-mix(in srgb,var(--red) 13%,var(--card))}
+.dg td.yk,.dg td.ykh{background:var(--wait-bg);color:var(--wait);font-weight:700;box-shadow:inset 0 0 0 1.5px var(--wait)}
