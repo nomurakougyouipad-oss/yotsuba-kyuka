@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225f">
+<link rel="stylesheet" href="style.css?v=20261225g">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261225f"></script>
-<script src="core.js?v=20261225f"></script>
+<script src="config.js?v=20261225g"></script>
+<script src="core.js?v=20261225g"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -40,6 +40,26 @@
   <p class="msg" id="nameNote" hidden></p>
   <div class="names" id="nameList"></div>
   <div class="pick" id="nameAsk" hidden></div>
+</section>
+
+<!-- 名前をえらぶ前：LINE の中や、iPhone の Safari で開いている時（ここでえらぶと、あとでアイコンから入れなくなる） -->
+<section id="scOpen" class="phone" hidden>
+  <div class="how" id="opLine" hidden>
+    <b>LINE の外で開いてください</b>
+    <p>LINE の中で名前をえらぶと、あとで入れなくなります。</p>
+    <a class="go" id="opOut" href="?openExternalBrowser=1">LINE の外で開く</a>
+    <p class="hint">開かない時は、画面のすみの「︙」を押して、「ブラウザで開く」をえらびます。</p>
+  </div>
+  <div class="how" id="opIos" hidden>
+    <b>先に、アイコンを作ってください</b>
+    <p>名前は、アイコンから開いてえらびます。</p>
+    <ol>
+      <li><span>「共有」<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5.5v11.5h13V9H16M12 15V3M8.2 6.8 12 3l3.8 3.8"/></svg>を押す<small>見えない時は「…」の中にあります</small></span></li>
+      <li><span>「ホーム画面に追加」を押して、「追加」を押す</span></li>
+      <li><span>ホーム画面の<img src="icons/app-192.png" alt="">「休みポイント」を押して、名前をえらぶ</span></li>
+    </ol>
+    <p class="hint">もうアイコンがある人は、そのアイコンから開いてください。</p>
+  </div>
 </section>
 
 <!-- ほかのスマホで使っている名前をえらんだ時 -->
@@ -96,7 +116,7 @@ const S = { m: (new Date().getFullYear() === K.YEAR ? new Date().getMonth() : 0)
 const meName = () => (K.D.people[ME] || {}).name || "";
 
 /* ---------- 画面の切りかえ ---------- */
-function show(id){ ["scLoad","scName","scStop","scMain"].forEach(x => { $(x).hidden = x !== id; }); }
+function show(id){ ["scLoad","scName","scOpen","scStop","scMain"].forEach(x => { $(x).hidden = x !== id; }); }
 function loadText(t){ $("loadText").textContent = t; show("scLoad"); }
 
 /* ---------- はじめ：名前をえらぶ → このスマホを登録する ---------- */
@@ -112,6 +132,13 @@ function renderNames(){
     '<button type="button" class="go" id="askYes">はい、' + esc(a.name) + ' です</button>' +
     '<button type="button" class="sm" id="askNo" style="min-height:48px">えらび直す</button>';
   document.querySelectorAll("#nameList .nm").forEach(b => b.setAttribute("aria-pressed", b.dataset.pid === S.ask));
+}
+/* 名前をえらぶ画面へ。LINE の中や iPhone の Safari なら、先に「外で開く」「アイコンを作る」を出す（core.js の openedIn） */
+function toNames(){
+  const w = K.openedIn();
+  $("opLine").hidden = w !== "line"; $("opIos").hidden = w !== "ios";
+  if(w !== "ok") S.ask = null;
+  renderNames(); show(w === "ok" ? "scName" : "scOpen");
 }
 /* pick が true ＝ 名前をえらんで「はい」を押した時（だれも登録していなければ、このスマホを登録する）。
    pick が false ＝ 覚えている名前をたしかめるだけ（登録がはずれていたら、勝手に登録し直さず、名前をえらぶ画面に戻る） */
@@ -154,9 +181,9 @@ function say(t, ng){ S.msg = t; S.ng = !!ng; }
 function render(){
   $("offline").hidden = S.online;
   if(S.checking || !K.D.ready.people || !K.D.ready.hol){ return; }
-  if(!ME){ $("meName").textContent = ""; renderNames(); if($("scStop").hidden) show("scName"); return; }
+  if(!ME){ $("meName").textContent = ""; if($("scStop").hidden) toNames(); return; }
   const p = K.D.people[ME];
-  if(!p || p.active === false){ K.store("kyuka.me", null); ME = null; S.ask = null; renderNames(); show("scName"); return; }
+  if(!p || p.active === false){ K.store("kyuka.me", null); ME = null; S.ask = null; toNames(); return; }
   $("meName").textContent = p.name + " さん";
   if(!K.D.ready.rec){ loadText("読みこんでいます…"); return; }
   show("scMain");
@@ -296,7 +323,7 @@ document.addEventListener("click", e => {
   if(d.pid){ S.ask = d.pid; renderNames(); $("nameAsk").scrollIntoView({block:"nearest"}); return; }
   if(t.id === "askNo"){ S.ask = null; renderNames(); return; }
   if(t.id === "askYes"){ const pid = S.ask; S.ask = null; S.note = ""; if(pid) useName(pid, true); return; }
-  if(t.id === "rePick"){ S.ask = null; renderNames(); show("scName"); return; }
+  if(t.id === "rePick"){ S.ask = null; toNames(); return; }
   if(d.nav){ S.m = Math.min(11, Math.max(0, S.m + Number(d.nav))); }
   else if(d.d){
     if(K.isHol(d.d)){ S.hd = S.hd === d.d ? null : d.d; S.msg = ""; }

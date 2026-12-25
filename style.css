@@ -121,6 +121,16 @@ body.app .phone{max-width:480px;border:0;background:transparent;padding:0;border
 .names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .names .nm{min-height:56px;border:2px solid var(--line);border-radius:10px;background:var(--card);font-weight:700;font-size:17px;cursor:pointer;padding:6px 8px}
 .names .nm[aria-pressed="true"]{border-color:var(--green);background:var(--tint)}
+.how{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.how>b{font-size:20px;line-height:1.4}
+.how>p{margin:0}
+.how a.go{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.how ol{list-style:none;counter-reset:h;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.how li{counter-increment:h;display:flex;gap:10px;align-items:flex-start;font-weight:700;font-size:17px;line-height:1.6}
+.how li::before{content:counter(h);flex:none;width:28px;height:28px;border-radius:50%;background:var(--green);color:var(--green-ink);display:grid;place-items:center;font-size:15px}
+.how li small{display:block;font-weight:400;font-size:13.5px;color:var(--muted)}
+.how li svg{width:26px;height:26px;margin:0 4px;vertical-align:-7px;fill:none;stroke:var(--green);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.how li img{width:30px;height:30px;border-radius:7px;margin:0 4px;vertical-align:-9px}
 .stop{background:var(--no-bg);border-radius:14px;padding:14px 16px}
 .stop b{display:block;font-size:18px;color:var(--no);margin-bottom:6px}
 .stop p{margin:0 0 6px}

@@ -183,6 +183,21 @@ function deviceId(){
   return v || "d0";
 }
 function deviceOs(){ const u = navigator.userAgent || ""; return /iPhone|iPad|iPod/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : "PC"; }
+/* ---- どこで開いているか（名前をえらぶ前に見る。2026-12-25）----
+   LINE の中・iPhone の Safari・ホーム画面のアイコンは、同じスマホでも、覚える場所（uid）が別になる。
+   LINE や Safari で名前をえらんで、あとからアイコンで開くと「ほかのスマホで使っています」と出て入れない（12/25 に2人）。
+   だから、新しく名前をえらぶのは、アイコン（Android と PC は、ふつうのブラウザも）だけにする。もう登録してあるスマホは、どこで開いていても止めない。
+   返すもの："ok"＝名前をえらんでよい／"line"＝LINE の中／"ios"＝iPhone・iPad で、アイコンから開いていない。
+   うまく見分けられない iPhone のために、住所の最後に ?here=1 を付けて1回開くと、その場所では止めない（事務所が、こまった人にだけ送る） */
+if(/[?&]here=1(&|$)/.test(location.search)) store("kyuka.here", "1");
+function openedIn(){
+  const u = navigator.userAgent || "";
+  if(store("kyuka.here") === "1" || navigator.standalone === true) return "ok";
+  try{ if(window.matchMedia && matchMedia("(display-mode: standalone)").matches) return "ok"; }catch(e){}
+  if(/\bLine\//i.test(u)) return "line";
+  if(/iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "ios";   /* iPad は、自分を Mac と名のる */
+  return "ok";
+}
 /* その名前を、このスマホで使ってよいか。まだだれも登録していなければ、このスマホを登録する。
    スマホの見分けは、Firebase がこのスマホに付けた番号（uid）でする。守り（ルール）も同じ番号を見るので、
    登録したスマホだけが、その人の記録を読んだり送ったりできる。
@@ -376,7 +391,7 @@ function nippoCands(){
   return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, ykDayOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, openedIn, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, ykDayOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
