@@ -12,12 +12,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225k">
+<link rel="stylesheet" href="style.css?v=20261225l">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261225k"></script>
-<script src="core.js?v=20261225k"></script>
+<script src="config.js?v=20261225l"></script>
+<script src="core.js?v=20261225l"></script>
 <style>
 /* 役員用だけの見た目（ほかの画面とまざらないように、ここに書く） */
 body.app{padding-bottom:110px}
@@ -25,6 +25,7 @@ body.app{padding-bottom:110px}
 .top .role{background:var(--green);color:var(--green-ink);font-size:14px;font-weight:700;border-radius:999px;padding:2px 12px;white-space:nowrap}
 .top .ro{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
 .y{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.pickd{scroll-margin-bottom:120px}
 .y .hd{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .y .hd small{display:block;font-size:14px;color:var(--muted);line-height:1.5}
 .y .hd b{font-size:29px;line-height:1.25;white-space:nowrap}
@@ -50,6 +51,7 @@ body.app{padding-bottom:110px}
 .pickd .l{display:flex;justify-content:space-between;gap:10px;font-size:18px;font-weight:700}
 .pickd .l span:last-child{color:var(--green)}
 .pickd p{margin:0;font-size:18px;line-height:1.6}
+.pickd .sm{width:100%;min-height:46px;font-size:16px}
 .nt{border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:clip;table-layout:fixed}
 .nt th,.nt td{padding:10px 10px;border-bottom:1px solid var(--line)}
 .nt thead th{background:var(--paper);font-size:14px}
@@ -113,7 +115,7 @@ body.app{padding-bottom:110px}
       <div class="grid" id="grid"></div>
       <p class="note" style="margin-top:10px;font-size:14px">日にちを押すと、休む人の名前が出ます。</p>
     </div>
-    <div class="y pickd" id="pickBox" hidden><div class="l"><span id="pkD"></span><span id="pkN"></span></div><p id="pkW"></p></div>
+    <div class="y pickd" id="pickBox" hidden><div class="l"><span id="pkD"></span><span id="pkN"></span></div><p id="pkW"></p><button type="button" class="sm" id="pkX">とじる</button></div>
   </div>
   <div id="pNo" class="phone" hidden>
     <p class="h3">一人ずつの、のこりの休み</p>
@@ -213,7 +215,9 @@ document.addEventListener("click", e => {
     K.claimView(id).then(() => { S.busy = false; render(); }, () => { S.busy = false; S.note = "できませんでした。電波を確かめて、もう一度押してください。何度もだめな時は、事務所に聞いてください。"; render(); }); return; }
   if(b.dataset.t){ S.t = b.dataset.t; render(); window.scrollTo(0, 0); return; }
   if(b.id === "navP" || b.id === "navN"){ S.m = Math.min(11, Math.max(0, S.m + (b.id === "navN" ? 1 : -1))); S.pick = null; render(); return; }
-  if(b.dataset.d){ S.pick = b.dataset.d; render(); $("pickBox").scrollIntoView({block:"nearest"}); }
+  if(b.id === "pkX"){ S.pick = null; render(); return; }
+  if(b.dataset.d){ S.pick = S.pick === b.dataset.d ? null : b.dataset.d;              /* 同じ日をもう一度押しても、とじる */
+    render(); if(S.pick) $("pickBox").scrollIntoView({block:"nearest"}); }
 });
 if(K.APP_V) $("ver").textContent = "版 " + K.APP_V;
 K.checkUpdate();
