@@ -229,16 +229,11 @@ table.npt td:nth-child(2){width:24%}
 .mingrid small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 @media (max-width:760px){.mingrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .minline .plan{display:block;font-size:14px;color:var(--muted);margin-top:1px}
-.minline .plan.ngp{color:var(--no);font-weight:700}
 .shortp{margin:0;padding:8px 12px;border-radius:10px;background:var(--no-bg);color:var(--no);font-size:15px;font-weight:700;line-height:1.5}
 .shortp b{font-size:17px}
 
 /* ===== 有給の印（休みの振り分け） ===== */
-.ykline{margin-top:4px;font-size:15px;color:var(--ink)}
-.ykline b{font-size:19px;color:var(--green);font-variant-numeric:tabular-nums}
 .ykt{display:inline-block;margin-left:8px;padding:0 8px;border-radius:999px;border:1.5px solid var(--green);color:var(--green);font-size:13px;font-weight:700;line-height:1.5;vertical-align:1px}
-.ykp{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:15px;font-weight:700;line-height:1.5;border:1.5px solid var(--green)}
-.ykp b{font-size:17px;color:var(--green)}
 
 /* ===== 事務所：日ごとの表（別の画面にした） ===== */
 .mbtns{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
@@ -266,3 +261,18 @@ tr.minrow td{background:var(--paper);font-weight:700} tr.minrow td.z{font-weight
 .dg th.co{color:var(--red);background:#F8E7E3;background:color-mix(in srgb,var(--red) 13%,var(--card))}
 .dg td.co{background:#F8E7E3;background:color-mix(in srgb,var(--red) 13%,var(--card))}
 .dg td.yk,.dg td.ykh{background:var(--wait-bg);color:var(--wait);font-weight:700;box-shadow:inset 0 0 0 1.5px var(--wait)}
+/* 事務所の「有給」の画面 */
+.ykt.ex{border-color:var(--muted);color:var(--muted)}
+.dg td.exd{background:var(--tint);color:var(--ink);font-weight:700}
+.dg td.att small{font-size:12px;font-weight:700;color:var(--muted);margin-left:2px}
+.yksum{margin:4px 0 8px;font-size:15px;font-weight:700}
+.ykl th small{display:block;font-size:12px;font-weight:400}
+.ykl td.b{font-weight:700}
+.ykl .more{color:var(--wait);font-weight:700}
+.ykl td.dates{white-space:normal;min-width:130px}
+.ykl input{width:84px}
+.ykl th:nth-child(4),.ykl td:nth-child(4){text-align:left}
+.ykl td small{display:block;font-size:12.5px;color:var(--no);font-weight:700}
+.ykl td small.n{color:var(--muted);font-weight:400}
+.ykl td.dates span{white-space:nowrap}
+.lawt th,.lawt td{text-align:center;padding:6px 12px}

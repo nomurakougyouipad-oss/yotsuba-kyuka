@@ -243,13 +243,21 @@ function setCal(minObj, coObj){ const up = {}; up["minDays/" + YEAR] = minObj &&
      ただし、会社カレンダーの休みの日（coDays）に休んだ分は、先に「会社の休み」にする（有給は、出勤する日にしか使えないため。12/24）。
      日数は変わらない。有給の印がつく日が、カレンダーの出勤日のほうに寄るだけ
    ・使わなかった会社の休みは、次の月にまわる（日曜・祝日に出た分は、出た月から使える。同じ月なら、出た日より前の休みにも使える。前の月には戻らない）
-   ・有給も会社の休みも足りない分は「そのほか」（ov）。先の月の会社の休みを先に使う形なので、事務所に知らせる
+   ・有給を使い切ったあとは、「会社が足した休み」（ex。付与した日数 − 有給の日数）を使う（2026-12-25）
+     ・どれも足りない分は「そのほか」（ov）。先の月の会社の休みを先に使う形なので、事務所に知らせる
    ・有給の日数が入っていない人は、会社の休みをこえた分を全部「有給」と数える（のこりは出せない）
    日付の古い順に見るので、だれが・いつ計算しても、同じ答えになる。
    12か月ぶんの最低出勤日数がそろっていない年は、振り分けない（null を返す。画面は、振り分けなしの形のまま）
    日付の古い順なので、前の日の休みをあとから足したり、「出た」を取り消したり、最低出勤日数を変えたりすると、
    「有給」の印がつく日が入れかわることがある。その時は、やる前に画面で見せる（paidUp で、有給に変わる日を出す） */
 const paidOf = pid => { const p = D.people[pid], v = p && p.yk && p.yk[YEAR]; return typeof v === "number" ? v : null; };
+/* 付与した日数（2026-12-25 k さん）：スマホのポイントに入れてある日数。ふつうは全員 15。事務所が、人ごとに変えられる。
+     はじめ ＝ 祝日 ＋ 会社の休み（1年） ＋ 付与した日数（例：16 ＋ 42 ＋ 15 ＝ 73）。データに入れてあるのは「はじめ」だけなので、ここで引いて出す。
+   有給の日数（yk）は、勤続年数で決まる本当の日数。スマホには出さない。
+     付与のほうが多い分は「会社が足した休み」（ex）。付与のほうが少ない分は、スマホに出ていない有給（有給ののこりとして、事務所の画面に出る） */
+const GRANT = 15;
+const baseOf = () => holN() + (minAll() ? quotaYear() : 42);
+const grantOf = pid => { const s = startOf(pid); return s == null ? null : s - baseOf(); };
 /* tbl＝ためしに見る時の最低出勤日数の表（{m01:20, …}）。なければ、今入っている数 */
 const minIn = (m, tbl) => { if(!tbl) return minOf(m); const v = tbl[mKey(m)]; return typeof v === "number" && v > 0 ? v : null; };
 const minAll = tbl => { for(let m = 1; m <= 12; m++) if(minIn(m, tbl) == null) return false; return true; };
@@ -263,8 +271,9 @@ function sortRests(pid, extra, opt){
   const evs = recsOf(pid).filter(r => live(r) && r.id !== omit).map(r => ({id:r.id, d:r.d, k:r.k, amt:r.amt, at:r.at || 0}))
     .concat((extra || []).map(x => ({id:null, d:x.d, k:"rest", amt:x.amt, at:Infinity})))
     .sort((a, b) => a.d.localeCompare(b.d) || a.at - b.at);
-  const paid = paidOf(pid), by = {}, list = [], byM = Array.from({length:12}, () => ({co:0, pd:0, ov:0}));
-  let bank = 0, pdLeft = paid, co = 0, pd = 0, ov = 0;
+  const paid = paidOf(pid), by = {}, list = [], byM = Array.from({length:12}, () => ({co:0, pd:0, ex:0, ov:0}));
+  const gr = grantOf(pid), exAll = paid == null || gr == null ? 0 : Math.max(0, gr - paid);
+  let bank = 0, pdLeft = paid, exLeft = exAll, co = 0, pd = 0, ex = 0, ov = 0;
   const wkM = Array(12).fill(0), restM = Array.from({length:12}, () => []);          /* 月ごとの、日曜・祝日に出た分と、休み */
   evs.forEach(e => { const m0 = dt(e.d).getMonth(); if(e.k === "work") wkM[m0] += e.amt; else restM[m0].push(e); });
   for(let m0 = 0; m0 < 12; m0++){
@@ -273,13 +282,14 @@ function sortRests(pid, extra, opt){
     rs.filter(e => isCo(e.d, cot)).concat(rs.filter(e => !isCo(e.d, cot))).forEach(e => {   /* 会社カレンダーの休みの日の分が先。あとは日付の古い順 */
       const c = Math.min(bank, e.amt); bank -= c; let rem = e.amt - c;
       const p = pdLeft == null ? rem : Math.min(pdLeft, rem); if(pdLeft != null) pdLeft -= p; rem -= p;
-      const it = {id:e.id, d:e.d, amt:e.amt, co:c, pd:p, ov:rem}; list.push(it); if(e.id) by[e.id] = it;
-      co += c; pd += p; ov += rem; byM[m0].co += c; byM[m0].pd += p; byM[m0].ov += rem;
+      const x = Math.min(exLeft, rem); exLeft -= x; rem -= x;
+      const it = {id:e.id, d:e.d, amt:e.amt, co:c, pd:p, ex:x, ov:rem}; list.push(it); if(e.id) by[e.id] = it;
+      co += c; pd += p; ex += x; ov += rem; byM[m0].co += c; byM[m0].pd += p; byM[m0].ex += x; byM[m0].ov += rem;
     });
   }
   list.sort((a, b) => a.d.localeCompare(b.d));
   const coYear = quotaYear(tbl) + evs.filter(e => e.k === "work").reduce((a, e) => a + e.amt, 0);
-  return {by, list, co, pd, ov, paid, pdLeft, coYear, coLeft: coYear - co, byM};
+  return {by, list, co, pd, ex, exAll, ov, paid, pdLeft, coYear, coLeft: coYear - co, byM};
 }
 /* before から after で、有給が増える休み（[{d, pd（増える日数）}]）。before が null（まだ振り分けていない）なら、after の有給が全部 */
 function paidUp(before, after){
@@ -362,7 +372,7 @@ function nippoCands(){
   return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
