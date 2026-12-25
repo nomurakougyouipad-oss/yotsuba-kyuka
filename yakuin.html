@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>休みポイント 役員用</title>
+<meta name="theme-color" content="#1C4B34">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="yakuin.webmanifest">
+<link rel="icon" href="icons/yakuin-192.png">
+<link rel="apple-touch-icon" href="icons/yakuin-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css?v=20261225g">
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script src="config.js?v=20261225g"></script>
+<script src="core.js?v=20261225g"></script>
+<style>
+/* 役員用だけの見た目（ほかの画面とまざらないように、ここに書く） */
+body.app{padding-bottom:110px}
+.top{justify-content:flex-start;align-items:center;flex-wrap:nowrap}
+.top .role{background:var(--green);color:var(--green-ink);font-size:14px;font-weight:700;border-radius:999px;padding:2px 12px;white-space:nowrap}
+.top .ro{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap}
+.y{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.y .hd{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.y .hd small{display:block;font-size:14px;color:var(--muted);line-height:1.5}
+.y .hd b{font-size:29px;line-height:1.25;white-space:nowrap}
+.y .hd .n{text-align:right;margin-left:auto}
+.y .hd .n b{font-size:42px;line-height:1;color:var(--green)}
+.y .hd .n i{font-style:normal;font-size:18px;font-weight:700;margin-left:3px}
+.who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.who span{background:var(--tint);border-radius:10px;padding:10px 12px;font-size:19px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+.who span small{font-size:14px;font-weight:400;display:inline-block}
+.note{margin:0;font-size:15px;color:var(--muted)}
+.wk{list-style:none;margin:0;padding:2px 16px;background:var(--card);border:1px solid var(--line);border-radius:16px}
+.wk li{display:flex;gap:8px;padding:10px 0;border-top:1px solid var(--line);line-height:1.5}
+.wk li:first-child{border-top:0}
+.wk li>b{flex:none;width:92px;white-space:nowrap}
+.wk li.r{color:var(--red)} .wk li.t>b{color:var(--green)}
+.wk .z{color:var(--muted)}
+.grid .day{min-height:54px;gap:2px;padding:0}
+.grid .day .dn{font-size:16px}
+.grid .day .dt{font-size:13px;font-weight:700;min-height:15px}
+.grid .day.has:not(.on){background:var(--tint)}
+.grid .day.on .dn,.grid .day.on .dt{color:var(--green-ink)}
+.pickd{border:2px solid var(--green)}
+.pickd .l{display:flex;justify-content:space-between;gap:10px;font-size:18px;font-weight:700}
+.pickd .l span:last-child{color:var(--green)}
+.pickd p{margin:0;font-size:18px;line-height:1.6}
+.nt{border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:clip;table-layout:fixed}
+.nt th,.nt td{padding:10px 10px;border-bottom:1px solid var(--line)}
+.nt thead th{background:var(--paper);font-size:14px}
+.nt tbody th{font-size:17px;color:var(--ink);white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.nt tbody tr:last-child>*{border-bottom:0}
+.nt .s{color:var(--muted);font-size:16px} .nt .re{font-size:21px;font-weight:700;color:var(--green)} .nt .pd{font-size:16px}
+.bar3{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom))}
+.bar3 div{max-width:448px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bar3 button{min-height:52px;border:0;border-radius:12px;background:var(--bg);font-size:17px;font-weight:700;cursor:pointer}
+.bar3 button[aria-pressed="true"]{background:var(--green);color:var(--green-ink)}
+.ib{display:inline-block}
+.num{font-size:54px;font-weight:700;letter-spacing:.12em;line-height:1.2;text-align:center;color:var(--green);font-variant-numeric:tabular-nums;padding-left:.12em}
+</style>
+</head>
+<body class="app">
+<div class="wrap">
+
+<header class="top"><h1>休みポイント</h1><span class="role">役員用</span><span class="ro">見るだけ</span></header>
+<p class="msg ng" id="offline" hidden>電波がありません。出ている数は、少し前のものかもしれません。</p>
+
+<section id="scLoad" class="phone"><p class="hint" id="loadText">読みこんでいます…</p></section>
+
+<!-- 許可をたのむ前：LINE の中や、iPhone の Safari で開いている時（アイコンで開くと「別のスマホ」になり、もう一度許可がいるため、先にアイコンを作る） -->
+<section id="scOpen" class="phone" hidden>
+  <div class="how" id="opLine" hidden>
+    <b>LINE の外で開いてください</b>
+    <a class="go" id="opOut" href="?openExternalBrowser=1">LINE の外で開く</a>
+    <p class="hint">開かない時は、画面のすみの「︙」を押して、「ブラウザで開く」をえらびます。</p>
+  </div>
+  <div class="how" id="opIos" hidden>
+    <b>先に、アイコンを作ってください</b>
+    <ol>
+      <li><span>「共有」<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5.5v11.5h13V9H16M12 15V3M8.2 6.8 12 3l3.8 3.8"/></svg>を押す<small>見えない時は「…」の中にあります</small></span></li>
+      <li><span>「ホーム画面に追加」を押して、「追加」を押す</span></li>
+      <li><span>ホーム画面の<img src="icons/yakuin-192.png" alt="">「休みP 役員」を押す</span></li>
+    </ol>
+    <p class="hint">もうアイコンがある人は、そのアイコンから開いてください。</p>
+  </div>
+</section>
+
+<!-- 許可をたのむ／番号を出して待つ -->
+<section id="scAsk" class="phone" hidden>
+  <div class="how" id="askA" hidden>
+    <b>はじめに1回だけ、許可をもらいます</b>
+    <p id="askNote" class="msg ng" hidden></p>
+    <button type="button" class="go" id="askGo">許可をたのむ</button>
+    <p class="hint">Android の人は、先にホーム画面にアイコンを作っておくと、次から開きやすくなります（右上の「︙」→「ホーム画面に追加」）。</p>
+  </div>
+  <div class="how" id="askB" hidden>
+    <b><span class="ib">事務所に、</span><span class="ib">この番号を言ってください</span></b>
+    <div class="num" id="askNo"></div>
+    <p>事務所が「許可する」を押すと、この画面が自動で変わります。</p>
+  </div>
+</section>
+
+<!-- いつもの画面 -->
+<section id="scMain" class="phone" hidden>
+  <div id="pToday" class="phone">
+    <div class="y"><div class="hd"><div><small>今日</small><b id="tDate"></b></div><div class="n" id="tNum"><small>休む人</small><b id="tN"></b><i>人</i></div></div>
+      <div class="who" id="tWho"></div><p class="note" id="tNote"></p></div>
+    <div id="wBox"><p class="h3" id="wTitle" style="margin-bottom:8px">今週、休む人</p><ul class="wk" id="wList"></ul></div>
+  </div>
+  <div id="pMon" class="phone" hidden>
+    <div class="cal">
+      <div class="mhd" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><button type="button" class="nav" id="navP">‹ 前</button><b id="mTitle" style="font-size:20px"></b><button type="button" class="nav" id="navN">次 ›</button></div>
+      <div class="grid" id="grid"></div>
+      <p class="note" style="margin-top:10px;font-size:14px">日にちを押すと、休む人の名前が出ます。</p>
+    </div>
+    <div class="y pickd" id="pickBox" hidden><div class="l"><span id="pkD"></span><span id="pkN"></span></div><p id="pkW"></p></div>
+  </div>
+  <div id="pNo" class="phone" hidden>
+    <p class="h3">一人ずつの、のこりの休み</p>
+    <table class="nt"><thead><tr><th scope="col" style="width:27%">名前</th><th scope="col" style="width:19%">はじめ</th><th scope="col" style="width:21%">のこり</th><th scope="col" style="width:33%">とった有給</th></tr></thead><tbody id="nBody"></tbody></table>
+    <p class="note" style="font-size:14px">「2 / 15日」は、付与15日のうち、2日とった人です。先の日の休みも、送ってある分は入っています。</p>
+  </div>
+</section>
+
+<p class="ver" id="ver"></p>
+</div>
+<nav class="bar3" id="bar" hidden aria-label="画面の切りかえ"><div>
+  <button type="button" data-t="today">今日</button><button type="button" data-t="mon">1か月</button><button type="button" data-t="no">のこり</button>
+</div></nav>
+
+<script>
+"use strict";
+/* 役員用の「見るだけ」の画面。データを書くのは「許可をたのむ」（viewreq）だけ。休みの記録・名簿・ポイントは、読むだけ（守りでも、書けないようにしてある） */
+const K = window.KY, $ = id => document.getElementById(id), fmt = K.fmt, esc = K.esc, Y = K.YEAR;
+const S = { t:"today", m:null, pick:null, view:null, asked:false, busy:false, note:"", conn:true };
+const inY = ds => ds.slice(0, 4) === String(Y);
+function show(id){ ["scLoad","scOpen","scAsk","scMain"].forEach(x => { $(x).hidden = x !== id; }); $("bar").hidden = id !== "scMain"; }
+function loadText(t){ $("loadText").textContent = t; show("scLoad"); }
+
+/* その日に休む人（名簿の順）。[{name, half}] */
+function restsOn(ds, P){ return P.map(p => { const r = K.restOn(p.id, ds); return r ? {name:p.name, half:r.amt === K.RULE.half} : null; }).filter(Boolean); }
+const names = l => l.map(x => esc(x.name) + (x.half ? "（半日）" : "")).join("・");
+const redText = ds => K.D.hol[ds] ? "祝日（" + K.D.hol[ds] + "）" : "日曜日";
+
+function render(){
+  $("offline").hidden = S.conn;
+  const v = S.view;
+  if(!v) return;                                         /* 許可のようすが、まだ分からない */
+  if(!v.ok){
+    if(v.req){ $("askA").hidden = true; $("askB").hidden = false; $("askNo").textContent = v.req.no || ""; S.asked = true; show("scAsk"); return; }
+    if(S.asked){ S.asked = false; S.note = "許可されませんでした。事務所に聞いてください。"; }
+    const w = K.openedIn();
+    if(w !== "ok"){ $("opLine").hidden = w !== "line"; $("opIos").hidden = w !== "ios"; show("scOpen"); return; }
+    $("askA").hidden = false; $("askB").hidden = true; $("askGo").disabled = S.busy; $("askNote").hidden = !S.note; $("askNote").textContent = S.note; show("scAsk"); return;
+  }
+  if(!K.D.ready.people || !K.D.ready.hol || !K.D.ready.rec){ if($("scMain").hidden) loadText("読みこんでいます…"); return; }
+  show("scMain");
+  document.querySelectorAll("#bar [data-t]").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === S.t));
+  $("pToday").hidden = S.t !== "today"; $("pMon").hidden = S.t !== "mon"; $("pNo").hidden = S.t !== "no";
+  const P = K.peopleList(), td = K.today();
+  if(S.m == null){ S.m = inY(td) ? K.dt(td).getMonth() : 0; S.pick = inY(td) ? td : null; }
+  renderToday(P, td); renderMonth(P, td); renderNo(P);
+}
+function renderToday(P, td){
+  $("tDate").textContent = K.dlong(td);
+  const ok = inY(td), red = ok && K.isRed(td), l = ok && !red ? restsOn(td, P) : [];
+  $("tNum").hidden = !ok || red; $("tN").textContent = l.length; $("tWho").hidden = !l.length;
+  $("tWho").innerHTML = l.map(x => "<span>" + esc(x.name) + (x.half ? "<small>（半日）</small>" : "") + "</span>").join("");
+  $("tNote").textContent = !ok ? Y + "年1月1日から、ここに休む人が出ます。" : red ? "今日は、" + redText(td) + "です。" : l.length ? "ほかの " + (P.length - l.length) + "人は、出勤の予定です。" : "休む人は、いません。";
+  /* 今週（日曜はじまり。月〜土を出す）。年の外の日は出さない */
+  const d0 = K.dt(td); d0.setDate(d0.getDate() - d0.getDay());
+  const days = [1,2,3,4,5,6].map(i => { const d = new Date(d0); d.setDate(d.getDate() + i); return K.ymd(d); }).filter(inY);
+  $("wBox").hidden = !days.length;
+  $("wList").innerHTML = days.map(ds => { const d = K.dt(ds), red1 = K.isRed(ds), r = red1 ? [] : restsOn(ds, P);
+    return "<li" + (red1 ? ' class="r"' : ds === td ? ' class="t"' : "") + "><b>" + d.getDate() + "日（" + K.WD[d.getDay()] + "）</b><span>" + (red1 ? esc(K.D.hol[ds] ? "祝日" : "日曜日") : r.length ? names(r) : '<span class="z">なし</span>') + "</span></li>"; }).join("");
+}
+function renderMonth(P, td){
+  $("mTitle").textContent = Y + "年" + (S.m + 1) + "月"; $("navP").disabled = S.m === 0; $("navN").disabled = S.m === 11;
+  const last = new Date(Y, S.m + 1, 0).getDate(), off = new Date(Y, S.m, 1).getDay();
+  let h = K.WD.map((w, i) => '<span class="w' + (i === 0 ? " r" : "") + '">' + w + "</span>").join("") + "<span></span>".repeat(off);
+  for(let n = 1; n <= last; n++){ const ds = Y + "-" + K.pad(S.m + 1) + "-" + K.pad(n), red = K.isRed(ds), c = red ? 0 : restsOn(ds, P).length;
+    h += '<button type="button" class="day' + (red ? " r" : c ? " has" : "") + (ds === S.pick ? " on" : "") + (ds === td ? " today" : "") + '" data-d="' + ds + '" aria-pressed="' + (ds === S.pick) + '" aria-label="' + (S.m + 1) + "月" + n + "日 " + (red ? redText(ds) : "休む人 " + c + "人") + '"><span class="dn">' + n + '</span><span class="dt">' + (c ? c + "人" : "") + "</span></button>"; }
+  $("grid").innerHTML = h;
+  const on = S.pick && K.dt(S.pick).getMonth() === S.m; $("pickBox").hidden = !on;
+  if(on){ const red = K.isRed(S.pick), l = red ? [] : restsOn(S.pick, P); $("pkD").textContent = K.dlong(S.pick); $("pkN").textContent = l.length ? l.length + "人" : "";
+    $("pkW").innerHTML = l.length ? names(l) : red ? esc(redText(S.pick)) : "休む人は、いません。"; }
+}
+function renderNo(P){
+  const hn = K.holN();
+  $("nBody").innerHTML = P.length ? P.map(p => { const st = K.startOf(p.id), re = K.remainOf(p.id), gr = K.grantOf(p.id), so = K.sortRests(p.id);
+    return '<tr><th scope="row">' + esc(p.name) + '</th><td class="s">' + (st == null ? "−" : fmt(st - hn)) + '</td><td class="re">' + (re == null ? "−" : fmt(re)) + '</td><td class="pd">' +
+      (gr == null || !so ? "−" : "<b>" + fmt(so.pd) + "</b> / " + fmt(gr) + "日") + "</td></tr>"; }).join("") : '<tr><th colspan="4">まだ、名前が入っていません。</th></tr>';
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if(!b || b.disabled) return;
+  if(b.id === "askGo"){ S.busy = true; S.note = ""; render();
+    K.askView().then(() => { S.busy = false; }, () => { S.busy = false; S.note = "送れませんでした。電波を確かめて、もう一度押してください。"; render(); }); return; }
+  if(b.dataset.t){ S.t = b.dataset.t; render(); window.scrollTo(0, 0); return; }
+  if(b.id === "navP" || b.id === "navN"){ S.m = Math.min(11, Math.max(0, S.m + (b.id === "navN" ? 1 : -1))); S.pick = null; render(); return; }
+  if(b.dataset.d){ S.pick = b.dataset.d; render(); $("pickBox").scrollIntoView({block:"nearest"}); }
+});
+if(K.APP_V) $("ver").textContent = "版 " + K.APP_V;
+K.checkUpdate();
+let day = K.today();                                     /* 開いたままで日付が変わったら、「今日」を出し直す */
+const newDay = () => { if(K.today() !== day){ day = K.today(); S.m = null; render(); } };
+setInterval(newDay, 60000);
+document.addEventListener("visibilitychange", () => { if(!document.hidden){ newDay(); K.checkUpdate(); } });
+
+(function boot(){
+  if(!K.hasConfig()){ loadText("このアプリは、まだ準備中です。"); return; }
+  if(!K.init()){ loadText("読みこめませんでした。電波を確かめて、開き直してください。"); return; }
+  let conn = false, warm = false, reading = false;
+  setTimeout(() => { warm = true; S.conn = conn; render(); }, 4000);
+  K.watchConnected(on => { conn = on; S.conn = on || !warm; render(); });
+  /* 許可がある間だけ、全員の記録を読む。許可のすぐあとに止められた時は、少し待って読み直す */
+  const read = () => { if(reading) return; reading = true; K.watchAll(render, () => { reading = false; if(S.view && S.view.ok) setTimeout(() => { if(S.view && S.view.ok) read(); }, 1500); }); };
+  let late = null;
+  K.auth.onAuthStateChanged(u => {
+    if(!u){ K.auth.signInAnonymously().catch(() => loadText("読みこめませんでした。電波を確かめて、開き直してください。")); return; }
+    if(boot.done) return; boot.done = true;
+    K.watch(render);
+    K.watchMyView(v => { clearTimeout(late);
+      /* 許可された時は「番号が消える」「許可が付く」の順に届くことがある。番号だけ消えた時は、少し待ってから「許可されませんでした」を出す */
+      if(!v.ok && !v.req && S.asked){ late = setTimeout(() => { S.view = v; render(); }, 1500); return; }
+      S.view = v; if(v.ok){ S.asked = false; read(); } render(); }, () => loadText("たしかめられませんでした。電波を確かめて、開き直してください。"));
+  });
+})();
+</script>
+</body>
+</html>
