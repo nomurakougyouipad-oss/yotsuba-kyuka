@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225b">
+<link rel="stylesheet" href="style.css?v=20261225c">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261225b"></script>
-<script src="core.js?v=20261225b"></script>
+<script src="config.js?v=20261225c"></script>
+<script src="core.js?v=20261225c"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -52,7 +52,7 @@
     <button type="button" data-tab="hol">祝日・出勤日数</button>
   </div>
   <p class="msg" id="msg" role="status" hidden></p>
-  <!-- たしかめの枠。下に送っていても見えるように、画面のまん中に出す（前は上に出ていて、見えなかった。2026-12-25） -->
+  <!-- たしかめの枠。押したボタンのすぐ横に出す（前は画面の上に出ていて、下に送っていると見えなかった。2026-12-25 k さん「横に出したい」） -->
   <div class="askbg" id="askBg" hidden><div class="ask" id="ask" role="dialog" aria-modal="true" aria-label="たしかめ" tabindex="-1" hidden></div></div>
 
   <div id="pList">
@@ -359,8 +359,21 @@ function renderAsk(){
   const a = S.ask, box = $("ask");
   const was = !$("askBg").hidden; box.hidden = !a; $("askBg").hidden = !a; if(!a) return;
   box.innerHTML = '<b>' + esc(a.title) + '</b><p>' + esc(a.text) + '</p><div class="acts"><button type="button" class="sm pri" id="askYes"' + (S.busy ? " disabled" : "") + '>' + esc(a.yes) + '</button><button type="button" class="sm" id="askNo">やめる</button></div>';
-  if(!was) box.focus({preventScroll:true});
+  if(!was){ askAt = lastBtn; box.focus({preventScroll:true}); }
+  placeAsk();
 }
+/* 押したボタンの左どなりに置く。入らない時は、ボタンのすぐ下（下も入らなければ上）。画面の外には出さない */
+let lastBtn = null, askAt = null;
+function placeAsk(){
+  const box = $("ask"); if($("askBg").hidden) return;
+  box.style.left = box.style.top = "0px";
+  const w = box.offsetWidth, h = box.offsetHeight, W = document.documentElement.clientWidth, H = window.innerHeight, g = 10, fit = (v, max) => Math.max(g, Math.min(v, max - g)), r = askAt;
+  let x = (W - w) / 2, y = (H - h) / 2;
+  if(r){ if(r.left - g - w >= g){ x = r.left - g - w; y = r.top + r.height / 2 - h / 2; }
+         else { x = r.right - w; y = r.bottom + g + h <= H - g ? r.bottom + g : r.top - g - h; } }
+  box.style.left = fit(x, W - w) + "px"; box.style.top = fit(y, H - h) + "px";
+}
+window.addEventListener("resize", placeAsk);
 
 /* ================== 日報で、日曜・祝日に出ている人 ================== */
 /* 日報の時間を、短い言葉にする（例：「仕事 7.0・残業 2.0」「移動 4.0」） */
@@ -667,7 +680,9 @@ function toExcel(){
 
 /* ================== 押した時 ================== */
 document.addEventListener("click", e => {
-  const t = e.target.closest("button"); if(!t || t.disabled || t.type === "submit") return;
+  const t = e.target.closest("button"); if(!t || t.disabled) return;
+  if(!t.closest("#ask")) lastBtn = t.getBoundingClientRect();          /* たしかめの枠を、このボタンの横に出すため */
+  if(t.type === "submit") return;
   const d = t.dataset;
   if(t.id === "logout"){ K.auth.signOut(); return; }
   if(d.tab){ S.tab = d.tab; S.msg = ""; S.ask = null; S.edit = null;
