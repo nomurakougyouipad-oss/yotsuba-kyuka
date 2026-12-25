@@ -276,3 +276,12 @@ tr.minrow td{background:var(--paper);font-weight:700} tr.minrow td.z{font-weight
 .ykl td small.n{color:var(--muted);font-weight:400}
 .ykl td.dates span{white-space:nowrap}
 .lawt th,.lawt td{text-align:center;padding:6px 12px}
+/* 事務所：たしかめの枠は画面のまん中、知らせは画面の下（どこまで下に送っていても見える） */
+.askbg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.askbg[hidden]{display:none}
+.askbg .ask{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--card);border:2px solid var(--wait);border-radius:14px;padding:18px 20px;font-size:17px;outline:0;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.askbg .ask b{font-size:19px}
+.askbg .ask p{margin:8px 0 16px;line-height:1.7}
+.askbg .ask .acts button{min-height:48px;min-width:110px;font-size:16px}
+body.pc #msg:not([hidden]){position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;width:max-content;max-width:calc(100vw - 32px);padding:12px 20px;font-size:16px;border:2px solid var(--green);box-shadow:0 6px 24px rgba(0,0,0,.22)}
+body.pc #msg.ng:not([hidden]){border-color:var(--no)}

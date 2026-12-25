@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225a">
+<link rel="stylesheet" href="style.css?v=20261225b">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261225a"></script>
-<script src="core.js?v=20261225a"></script>
+<script src="config.js?v=20261225b"></script>
+<script src="core.js?v=20261225b"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -52,7 +52,8 @@
     <button type="button" data-tab="hol">祝日・出勤日数</button>
   </div>
   <p class="msg" id="msg" role="status" hidden></p>
-  <div class="ask" id="ask" hidden></div>
+  <!-- たしかめの枠。下に送っていても見えるように、画面のまん中に出す（前は上に出ていて、見えなかった。2026-12-25） -->
+  <div class="askbg" id="askBg" hidden><div class="ask" id="ask" role="dialog" aria-modal="true" aria-label="たしかめ" tabindex="-1" hidden></div></div>
 
   <div id="pList">
     <div class="tw stick"><table><thead><tr><th>名前</th><th>はじめ</th><th>祝日</th><th>日・祝に出た</th><th>使った</th><th>のこり</th><th>今月使った</th><th>有給 使った</th><th>有給 のこり</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
@@ -170,7 +171,9 @@ const S = { wWho:"", bulk:null, tab:"list", gm:(new Date().getFullYear() === Y ?
 let ADMIN = null;   /* ログインしている事務所の人（メール） */
 const SCREENS = ["scLoad","scLogin","scMain"];
 function show(id){ SCREENS.forEach(x => { $(x).hidden = x !== id; }); }
-function say(t, ng){ S.msg = t; S.ng = !!ng; }
+/* 知らせは、画面の下に出す（下に送っていても見えるように）。うまくいった知らせは8秒で消える。できなかった知らせは、次に何か押すまで残る */
+let sayN = 0;
+function say(t, ng){ S.msg = t; S.ng = !!ng; const n = ++sayN; if(t && !ng) setTimeout(() => { if(n === sayN && S.msg === t){ S.msg = ""; $("msg").hidden = true; } }, 8000); }
 const nameOf = pid => (K.D.people[pid] || {}).name || "（消えた名前）";
 const allRecs = () => Object.keys(K.D.rec).reduce((a, pid) => a.concat(K.recsOf(pid)), []).filter(K.valid);
 /* 事務所が直したことを、記録（log）にのこす */
@@ -354,8 +357,9 @@ function logRows(){
 /* 確かめの枠（消す・はずす・使わなくする の前に出す） */
 function renderAsk(){
   const a = S.ask, box = $("ask");
-  box.hidden = !a; if(!a) return;
+  const was = !$("askBg").hidden; box.hidden = !a; $("askBg").hidden = !a; if(!a) return;
   box.innerHTML = '<b>' + esc(a.title) + '</b><p>' + esc(a.text) + '</p><div class="acts"><button type="button" class="sm pri" id="askYes"' + (S.busy ? " disabled" : "") + '>' + esc(a.yes) + '</button><button type="button" class="sm" id="askNo">やめる</button></div>';
+  if(!was) box.focus({preventScroll:true});
 }
 
 /* ================== 日報で、日曜・祝日に出ている人 ================== */
@@ -699,6 +703,9 @@ document.addEventListener("click", e => {
   else return;
   render();
 });
+/* たしかめの枠の外を押した時・Esc は「やめる」と同じ */
+$("askBg").addEventListener("click", e => { if(e.target === $("askBg") && !S.busy){ S.ask = null; render(); } });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && S.ask && !S.busy){ S.ask = null; render(); } });
 document.addEventListener("input", e => { const d = e.target && e.target.dataset; if(d && (d.mn || d.mc)){ S.minDirty = minChanged(); minSum(); coHint(); minBtn(); } });
 document.addEventListener("change", e => {
   const t = e.target;
