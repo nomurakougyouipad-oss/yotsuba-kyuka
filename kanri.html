@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225e">
+<link rel="stylesheet" href="style.css?v=20261225f">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261225e"></script>
-<script src="core.js?v=20261225e"></script>
+<script src="config.js?v=20261225f"></script>
+<script src="core.js?v=20261225f"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -119,11 +119,11 @@
     <p class="h3">人を足す（入社した人）</p>
     <form id="addForm" class="form3">
       <div><label class="lb" for="aName">名前</label><input type="text" id="aName" required></div>
-      <div><label class="lb" for="aGrant"><span class="yy"></span>年に付与する日数（ふつうは15）</label><input type="number" id="aGrant" value="15" step="0.5" min="0" max="40" inputmode="decimal"></div>
+      <div><label class="lb" for="aGrant"><span class="yy"></span>年に付与する日数</label><input type="number" id="aGrant" value="15" step="0.5" min="0" max="40" inputmode="decimal"></div>
       <div><label class="lb" for="aYk">有給の日数（あとでもよい）</label><input type="number" id="aYk" step="0.5" min="0" inputmode="decimal"></div>
       <button type="submit" class="go">足す</button>
     </form>
-    <p class="hint">スマホのはじめのポイント ＝ 祝日と会社の休み（合わせて <span id="baseN">58</span>）＋ 付与する日数（ふつうは15。58 ＋ 15 ＝ 73）。付与する日数を空のままにすると、その人は休みを送れません。あとから変える時は、「有給」の画面で直します。</p>
+    <p class="hint">スマホのはじめのポイント ＝ 祝日と会社の休み（合わせて <span id="baseN">58</span>）＋ 付与する日数（有給が15日以上の人は15。15日より少ない人は、有給と同じ日数。例：58 ＋ 15 ＝ 73）。付与する日数を空のままにすると、その人は休みを送れません。あとから変える時は、「有給」の画面で直します。</p>
     <details class="bulk" id="bulkBox">
       <summary>まとめて入れる（Excel の表から、はりつける）</summary>
       <p class="hint">1行に1人です。「名前」だけでも、「名前・付与する日数・有給の日数」でも入ります。Excel の表をコピーして、下にはりつけてください。もういる名前は、日数だけ直します（名前は足しません）。</p>
@@ -324,7 +324,7 @@ function renderYk(P){
       '<td class="dates">' + (ds.length ? ds.map(i => '<span>' + (K.dt(i.d).getMonth() + 1) + "/" + K.dt(i.d).getDate() + (i.pd < 1 ? "半" : "") + '</span>').join("、") : "−") + '</td></tr>'; }).join("")
     : '<tr><td colspan="8" class="z">まだ、メンバーが入っていません。</td></tr>';
   $("ykSum").textContent = P.length + "名のうち：有給が付与より少ない人 " + cnt.less + "名 ／ 有給が付与より多い人 " + cnt.more + "名" + (cnt.none ? " ／ 有給の日数が未入力 " + cnt.none + "名" : "");
-  $("ykNote").textContent = "「付与した日数」は、スマホのポイントに入っている日数です。ふつうは全員 " + K.GRANT + "日。足りない人・変えたい人は「直す」で、日数を入れます（すぐスマホのポイントが変わります）。「有給の日数」は、勤続年数で決まる本当の日数で、スマホには出ません。「もらった日」は、ふつう1月1日です。年のとちゅうでもらう人だけ「直す」で変えます（その日より前の休みは、有給に数えません）。" +
+  $("ykNote").textContent = "「付与した日数」は、スマホのポイントに入っている日数です。有給が " + K.GRANT + "日以上の人は " + K.GRANT + "日、" + K.GRANT + "日より少ない人は、有給と同じ日数にします。変える時は「直す」で入れます（すぐスマホのポイントが変わります）。「有給の日数」は、勤続年数で決まる本当の日数で、スマホには出ません。「もらった日」は、ふつう1月1日です。年のとちゅうでもらう人だけ「直す」で変えます（その日より前の休みは、有給に数えません）。" +
     (K.minAll() ? "休みは、月ごとに「会社の休み」→「有給」→「会社が足した休み」の順に、自動で分けます。" : "「祝日・出勤日数」で12か月ぶんの最低出勤日数を入れると、どの日が有給かを自動で分けます。") +
     "有給が付与より多い人の、スマホに出ていない分も、その人の有給です。使いたいと言われたら、付与した日数をふやしてください。";
 }
