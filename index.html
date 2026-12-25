@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225c">
+<link rel="stylesheet" href="style.css?v=20261225d">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261225c"></script>
-<script src="core.js?v=20261225c"></script>
+<script src="config.js?v=20261225d"></script>
+<script src="core.js?v=20261225d"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -186,7 +186,7 @@ function render(){
   $("calTitle").textContent = Y + "年 " + (S.m + 1) + "月";
   /* この月の最低出勤日数と、今の予定。
      予定＝出勤できる日（日曜・祝日をのぞいた日）− 送ってある休み ＋ 日曜・祝日に出た日。最低より少ない時は、色を変えて知らせる（送ることは止めない） */
-  /* 有給のことは、スマホには出さない（2026-12-25 k さん）。どの休みが有給か・有給ののこりは、事務所の画面の「有給」だけに出る */
+  /* 有給ののこり・印は、スマホには出さない（2026-12-25 k さん）。出すのは、送る前の「○月○日は、有給で休む申し込みになります。」の1行だけ（下の ykDays） */
   const planOf = (m0, extra) => K.workableIn(m0 + 1) - K.usedOf(ME, m0) + K.backOf(ME, m0) - (extra || 0);
   const mn = K.minOf(S.m + 1), plNow = planOf(S.m, 0);
   $("minLine").hidden = mn == null;
@@ -214,6 +214,8 @@ function render(){
     const out = Object.keys(byM).map(Number).sort((a, b) => a - b).map(m0 => { const mi = K.minOf(m0 + 1), pl = planOf(m0, byM[m0]); return mi != null && pl < mi ? (m0 + 1) + "月の出勤が <b>" + fmt(pl) + "日</b> になります（最低は " + mi + "日）。" : ""; }).filter(Boolean);
     return out.length ? '<p class="shortp" id="shortP">' + out.join("<br>") + "<br>このまま送ることもできます。</p>" : "";
   };
+  /* 有給になる日がある時だけ、送るボタンの上に1行出す。自動で有給にするのではなく、本人が読んで送る＝本人の申し込み、にするため */
+  const ykNote = () => { const l = ykDays(); return l.length ? '<p class="ykp" id="ykP"><b>' + l.map(x => dl(x.d) + (x.pd === 0.5 ? "の半日" : "")).join("、") + '</b>は、<span>有給で休む申し込みに</span><span>なります。</span></p>' : ""; };
   let ph;
   if(S.hd){
     const wk = K.workOn(ME, S.hd), fut = S.hd > TODAY;
@@ -228,7 +230,7 @@ function render(){
   } else if(sel.length){
     ph = '<div><div class="lb">えらんだ日（' + sel.length + '日）</div><div class="days">' + sel.map(dl).join("　") + '</div></div>' +
       '<div class="seg"><button type="button" data-amt="1" aria-pressed="' + (S.amt === 1) + '">1日</button><button type="button" data-amt="0.5" aria-pressed="' + (S.amt === 0.5) + '">半日</button></div>' +
-      shortNote(sel) +
+      shortNote(sel) + ykNote() +
       '<button type="button" class="go" id="send"' + dis + '>' + (S.busy ? "送っています…" : "休みを送る（" + fmt(pts) + "ポイント）") + '</button>' +
       (re == null ? "" : '<p class="hint">' + (sp ? "合わせて " : "のこりは ") + fmt(re) + ' から ' + fmt(re - pts) + ' になります。　<button type="button" class="sm" id="clear">えらび直す</button></p>');
   } else {
@@ -262,10 +264,14 @@ function run(job, okText){
 }
 /* のこりの言い方。日曜・祝日に出て増えた分がある時は、上の大きい数字が2つに分かれるので「合わせて」と言う */
 const nokori = (n, plus) => (plus ? "合わせて " : "のこり ") + (n == null ? "−" : fmt(n)) + " ポイントです。";
+/* えらんだ日を送ると、有給になる日（前に送った日が有給に変わる時は、その日もふくむ）。有給の日数が入っていない人は、出さない */
+function ykDays(){
+  const a = K.sortRests(ME, S.sel.map(d => ({d, amt:S.amt}))); return !a || a.paid == null ? [] : K.paidUp(K.sortRests(ME), a);
+}
 function doSend(){
-  const sel = S.sel.slice().sort(), amt = S.amt;
+  const sel = S.sel.slice().sort(), amt = S.amt, yk = ykDays().map(x => x.d).join(",");
   if(!sel.length) return;
-  run(() => K.sendRest(ME, sel, amt, meName(), K.deviceId()).then(r => { S.sel = []; S.amt = 1; return r; }),
+  run(() => K.sendRest(ME, sel, amt, meName(), K.deviceId(), yk).then(r => { S.sel = []; S.amt = 1; return r; }),
       r => (amt === 1 ? sel.length + "日ぶんの休みを送りました。" : "半日の休みを " + sel.length + "日ぶん送りました。") + fmt(r.pts) + "ポイントへって、" + nokori(r.remain, K.backOf(ME) > 0));
 }
 function doWork(amt){

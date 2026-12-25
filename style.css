@@ -285,3 +285,7 @@ tr.minrow td{background:var(--paper);font-weight:700} tr.minrow td.z{font-weight
 .askbg .ask .acts button{min-height:48px;min-width:110px;font-size:16px}
 body.pc #msg:not([hidden]){position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;width:max-content;max-width:calc(100vw - 32px);padding:12px 20px;font-size:16px;border:2px solid var(--green);box-shadow:0 6px 24px rgba(0,0,0,.22)}
 body.pc #msg.ng:not([hidden]){border-color:var(--no)}
+/* スマホ：有給になる日がある時の1行（送るボタンの上） */
+.ykp{margin:0;padding:10px 12px;border-radius:10px;border:2px solid var(--green);background:var(--card);font-size:16px;line-height:1.6}
+.ykp b{font-size:17px}
+.ykp span{display:inline-block}

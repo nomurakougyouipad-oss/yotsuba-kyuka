@@ -127,8 +127,9 @@ function nextKey(recs, d, k){
 function freshRecs(pid){ return db.ref("rec/" + YEAR + "/" + pid).once("value").then(s => listOf(s.val()).map(r => Object.assign(r, {pid}))); }
 const err = (code, msg) => Object.assign(new Error(msg), {code});
 
-/* 休みを送る。dates＝休む日の並び、amt＝1か0.5 */
-function sendRest(pid, dates, amt, by, dev){
+/* 休みを送る。dates＝休む日の並び、amt＝1か0.5。
+   yk＝送る前に、本人の画面に「有給で休む申し込みになります」と出した日（"2027-01-08,2027-01-12" の形）。本人に見せた記録としてのこす */
+function sendRest(pid, dates, amt, by, dev, yk){
   const p = D.people[pid];
   if(!p) return Promise.reject(err("noperson", "名前が見つかりません。"));
   return freshRecs(pid).then(list => {
@@ -142,7 +143,7 @@ function sendRest(pid, dates, amt, by, dev){
     const remain = s - holN() + sumIn(list, "work") - sumIn(list, "rest"), pts = dates.length * amt;
     if(RULE.blockOver && remain < pts) throw err("over", "ポイントが足りません。のこりは " + fmt(remain) + " ポイントです。");
     const cur = {}, up = {}; list.forEach(r => { cur[r.id] = r; });
-    dates.forEach(d => { up[nextKey(cur, d, "rest")] = {d, amt, k:"rest", at:TS(), by, dev, name:p.name}; });
+    dates.forEach(d => { const rec = up[nextKey(cur, d, "rest")] = {d, amt, k:"rest", at:TS(), by, dev, name:p.name}; if(yk) rec.yk = yk; });
     return db.ref("rec/" + YEAR + "/" + pid).update(up).then(() => ({pts, remain: remain - pts}));
   });
 }
