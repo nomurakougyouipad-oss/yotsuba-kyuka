@@ -29,35 +29,28 @@
       }
     },
     "viewers": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
+      ".read": "auth != null",
       ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['name','at']) && newData.child('name').isString()"
-      }
-    },
-    "viewreq": {
-      ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && ( (auth.uid === $uid && !data.exists() && newData.exists()) || root.child('admins').child(auth.uid).exists() )",
-        ".validate": "newData.hasChildren(['no','os','at'])",
-        "no": {
-          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
-        },
-        "os": {
-          ".validate": "newData.isString() && newData.val().length < 20"
-        },
-        "at": {
-          ".validate": "newData.val() === now"
-        },
-        "$other": {
-          ".validate": false
+      "$id": {
+        ".validate": "newData.hasChildren(['name','on']) && newData.child('name').isString() && newData.child('on').isBoolean()",
+        "phone": {
+          ".write": "auth != null && !data.exists() && newData.exists() && root.child('viewers').child($id).child('on').val() === true && newData.child('uid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['uid','os','at']) && newData.child('uid').isString() && newData.child('os').isString() && newData.child('os').val().length < 20",
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          }
         }
       }
     },
+    "viewuid": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isString() && root.child('viewers').child(newData.val()).child('phone').child('uid').val() === auth.uid"
+      }
+    },
     "rec": {
-      ".read": "auth != null && ( root.child('admins').child(auth.uid).exists() || root.child('viewers').child(auth.uid).exists() )",
+      ".read": "auth != null && ( root.child('admins').child(auth.uid).exists() || ( root.child('viewuid').child(auth.uid).exists() && root.child('viewers').child(root.child('viewuid').child(auth.uid).val()).child('on').val() === true && root.child('viewers').child(root.child('viewuid').child(auth.uid).val()).child('phone').child('uid').val() === auth.uid ) )",
       "$year": {
         "$pid": {
           ".read": "auth != null && root.child('devlock').child($pid).child('uid').val() === auth.uid",

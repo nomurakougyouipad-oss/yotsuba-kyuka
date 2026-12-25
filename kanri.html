@@ -50,9 +50,8 @@
     <button type="button" data-tab="yk">有給</button>
     <button type="button" data-tab="member">メンバー</button>
     <button type="button" data-tab="hol">祝日・出勤日数</button>
+    <button type="button" data-tab="view">役員用</button>
   </div>
-  <!-- 役員用の画面（yakuin.html）を見たいスマホが、許可を待っている時だけ出る。どの画面を開いていても見える -->
-  <div class="vreq" id="vReq" hidden></div>
   <p class="msg" id="msg" role="status" hidden></p>
   <!-- たしかめの枠。押したボタンのすぐ横に出す（前は画面の上に出ていて、下に送っていると見えなかった。2026-12-25 k さん「横に出したい」） -->
   <div class="askbg" id="askBg" hidden><div class="ask" id="ask" role="dialog" aria-modal="true" aria-label="たしかめ" tabindex="-1" hidden></div></div>
@@ -136,10 +135,17 @@
     <p class="h3" style="margin-top:14px">メンバー <span class="cnt" id="memCount"></span></p>
     <p class="hint">やめた人は「隠す（退社）」を押します。スマホの名前の一覧と、事務所の一覧から外れます。記録は消えません。「戻す」で元に戻せます。</p>
     <div class="tw stick"><table class="lt"><thead><tr><th>名前</th><th>付与した日数</th><th>スマホ</th><th></th></tr></thead><tbody id="memBody"></tbody></table></div>
-    <p class="h3" style="margin-top:22px">役員用の画面（見るだけ）</p>
-    <p class="hint">役員がスマホで、下のアドレスを開いて「許可をたのむ」を押すと、この画面の上に番号が出ます。番号をたしかめて「許可する」を押すと、そのスマホで全員の休みが見られます（直すことはできません）。</p>
+  </div>
+
+  <!-- 役員用の画面（yakuin.html。見るだけ）を見られる人。社用車アプリの「⚙設定 → 通知」と同じ、名前ごとのオン・オフ -->
+  <div id="pView" hidden>
+    <p class="h3">役員用の画面を見られる人</p>
+    <p class="hint">オンにした人は、自分のスマホで、全員の休みを見られます（直すことはできません）。オフにすると、すぐ見られなくなります。</p>
+    <div class="tw"><table class="lt vt"><thead><tr><th>名前</th><th>見られる</th><th>スマホ</th><th></th></tr></thead><tbody id="vBody"></tbody></table></div>
+    <form id="viewForm" class="vadd"><label class="lb" for="vName">名前を足す</label><div><input type="text" id="vName" maxlength="20" required><button type="submit" class="sm pri">足す</button></div></form>
+    <p class="h3" style="margin-top:18px">本人に送るアドレス</p>
+    <p class="hint">スイッチをオンにしてから、LINE で送ります。開いて、自分の名前を押すだけです。</p>
     <p class="vurl" id="vUrl"></p>
-    <div class="tw"><table class="lt"><thead><tr><th>見られる人</th><th>スマホ</th><th></th></tr></thead><tbody id="vBody"></tbody></table></div>
   </div>
 
   <div id="pHol" hidden>
@@ -193,7 +199,7 @@ function render(){
   show("scMain");
   document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === S.tab));
   $("pList").hidden = S.tab !== "list"; $("pMonth").hidden = S.tab !== "month"; $("pDay").hidden = S.tab !== "day"; $("pLog").hidden = S.tab !== "log";
-  $("pMember").hidden = S.tab !== "member"; $("pYk").hidden = S.tab !== "yk"; $("pHol").hidden = S.tab !== "hol";
+  $("pMember").hidden = S.tab !== "member"; $("pYk").hidden = S.tab !== "yk"; $("pHol").hidden = S.tab !== "hol"; $("pView").hidden = S.tab !== "view";
   const m = $("msg"); m.hidden = !S.msg; m.textContent = S.msg; m.className = "msg" + (S.ng ? " ng" : "");
   renderAsk();
   document.querySelectorAll(".yy").forEach(e => { e.textContent = Y; });
@@ -385,21 +391,14 @@ window.addEventListener("resize", placeAsk);
 
 /* ================== 日報で、日曜・祝日に出ている人 ================== */
 /* 日報の時間を、短い言葉にする（例：「仕事 7.0・残業 2.0」「移動 4.0」） */
-/* 役員用の画面の許可。待っているスマホ（番号）は、上にいつも出す。だれのスマホかを入れて「許可する」 */
-let vSig = "";
+/* 役員用の画面を見られる人 */
 function renderViews(){
-  const q = K.D.viewreq || {}, v = K.D.viewers || {}, ids = Object.keys(q).sort((a, b) => (q[a].at || 0) - (q[b].at || 0));
-  $("vReq").hidden = !ids.length;
-  const sig = JSON.stringify([q, S.busy]);                       /* 名前を入れているとちゅうで、枠を作り直さない */
-  if(sig !== vSig){ vSig = sig;
-    $("vReq").innerHTML = ids.length ? '<b>役員用の画面を見たいスマホがあります</b><p class="hint">本人に番号を聞いて、同じなら「許可する」を押します。</p>' + ids.map(id =>
-      '<div class="vrow"><span class="vno">' + esc(q[id].no) + '</span><span class="vos">' + esc(q[id].os) + "　" + K.stamp(q[id].at) + '</span>' +
-      '<input type="text" data-vname="' + esc(id) + '" maxlength="20" placeholder="だれのスマホ？（例：社長）" aria-label="だれのスマホか" value="' + esc((S.vn || {})[id] || "") + '">' +
-      '<button type="button" class="sm pri" data-vok="' + esc(id) + '"' + (S.busy ? " disabled" : "") + '>許可する</button><button type="button" class="sm" data-vno="' + esc(id) + '"' + (S.busy ? " disabled" : "") + '>断る</button></div>').join("") : ""; }
   $("vUrl").textContent = location.origin + location.pathname.replace(/[^/]*$/, "") + "yakuin.html?openExternalBrowser=1";
-  const vs = Object.keys(v).sort((a, b) => (v[a].at || 0) - (v[b].at || 0));
-  $("vBody").innerHTML = vs.length ? vs.map(id => '<tr><td><b>' + esc(v[id].name) + '</b></td><td>' + esc(v[id].os || "スマホ") + "（" + K.stamp(v[id].at).split(" ")[0] + '〜）</td><td><div class="acts"><button type="button" class="sm" data-vstop="' + esc(id) + '">許可をやめる</button></div></td></tr>').join("")
-    : '<tr><td colspan="3" class="z">まだ、だれもいません。</td></tr>';
+  const L = K.viewerList(), dis = S.busy ? " disabled" : "";
+  $("vBody").innerHTML = L.length ? L.map(v => '<tr><td><b>' + esc(v.name) + '</b></td><td><label class="swl"><input type="checkbox" role="switch" class="switch-in" data-von="' + esc(v.id) + '" aria-label="' + esc(v.name) + ' さんが見られる"' + (v.on ? " checked" : "") + dis + '><span>' + (v.on ? "オン" : "オフ") + '</span></label></td><td>' +
+    (v.phone ? esc(v.phone.os || "スマホ") + "（" + K.stamp(v.phone.at) + "〜）" : v.on ? '<span class="tag wait">まだ名前を押していません</span>' : "−") + '</td><td><div class="acts">' +
+    (v.phone ? '<button type="button" class="sm" data-vdrop="' + esc(v.id) + '"' + dis + '>スマホをはずす</button>' : "") + (v.on || v.phone ? "" : '<button type="button" class="sm" data-vdel="' + esc(v.id) + '"' + dis + '>名前を消す</button>') + '</div></td></tr>').join("")
+    : '<tr><td colspan="4" class="z">まだ、だれもいません。下の「名前を足す」から入れます。</td></tr>';
 }
 function npHours(c){
   const f = v => (Math.round(v * 10) / 10).toFixed(1), a = [];
@@ -736,14 +735,10 @@ document.addEventListener("click", e => {
   else if(d.active){ const pid = d.active, off = (K.D.people[pid] || {}).active === false;
     S.ask = {title: off ? "名簿に戻します" : "隠します（退社）", text: nameOf(pid) + " さんを、" + (off ? "また名前の一覧に出します。" : "スマホの名前の一覧と、事務所の一覧から外します。今までの記録は消えません。「戻す」で元に戻せます。"), yes: off ? "戻す" : "隠す",
              run:() => done(K.db.ref("people/" + pid + "/active").set(off).then(() => logIt(nameOf(pid) + " さんを" + (off ? "名簿に戻しました" : "隠しました（退社）"))), off ? "名簿に戻しました。" : "隠しました。")}; }
-  else if(d.vok){ const id = d.vok, q = (K.D.viewreq || {})[id], nm = String((S.vn || {})[id] || "").trim(); if(!q) return;
-    if(!nm){ say("だれのスマホかを入れてから、「許可する」を押してください。", true); render(); const i = document.querySelector('[data-vname="' + id + '"]'); if(i) i.focus(); return; }
-    S.ask = {title:"「" + nm + "」のスマホに、全員の休みを見せます", text:"番号は「" + q.no + "」です。「" + nm + "」のスマホに出ている番号と、同じですか？ ちがう番号なら、「やめる」を押してください。", yes:"同じ。許可する",
-             run:() => done(K.allowView(id, nm).then(() => logIt("役員用の画面を、「" + nm + "」のスマホに許可しました（番号 " + q.no + "）")), "許可しました。「" + nm + "」のスマホで見られます。")}; }
-  else if(d.vno){ const id = d.vno, q = (K.D.viewreq || {})[id]; if(!q) return;
-    S.ask = {title:"断ります", text:"番号「" + q.no + "」のスマホには、見せません。", yes:"断る", run:() => done(K.refuseView(id).then(() => logIt("役員用の画面の許可を断りました（番号 " + q.no + "）")), "断りました。")}; }
-  else if(d.vstop){ const id = d.vstop, nm = ((K.D.viewers || {})[id] || {}).name || "";
-    S.ask = {title:"許可をやめます", text:"「" + nm + "」のスマホでは、役員用の画面が見られなくなります。見たい時は、もう一度許可します。", yes:"やめさせる", run:() => done(K.stopView(id).then(() => logIt("役員用の画面の許可をやめました（「" + nm + "」）")), "許可をやめました。")}; }
+  else if(d.vdrop){ const id = d.vdrop, nm = (K.D.viewers[id] || {}).name || "";
+    S.ask = {title:"スマホをはずします", text:nm + " さんの今のスマホでは、見られなくなります。スマホをかえた時に使います。はずしたあと、新しいスマホで名前を押します。", yes:"はずす", run:() => done(K.dropViewPhone(id).then(() => logIt("役員用の画面：" + nm + " さんのスマホをはずしました")), "スマホをはずしました。")}; }
+  else if(d.vdel){ const id = d.vdel, nm = (K.D.viewers[id] || {}).name || "";
+    S.ask = {title:"名前を消します", text:nm + " さんを、この一覧から消します。休みポイントの名簿は変わりません。", yes:"消す", run:() => done(K.delViewer(id).then(() => logIt("役員用の画面：" + nm + " さんを一覧から消しました")), "消しました。")}; }
   else if(d.holdel){ const ds = d.holdel, next = Object.assign({}, K.D.hol); delete next[ds];
     S.ask = {title:"祝日を消します", text:Y + "/" + dl(ds) + "（" + K.D.hol[ds] + "）を祝日から消します。全員ののこりのポイントが変わります。", yes:"消す",
              run:() => holWrite(next, "祝日を消しました：" + ds, "祝日を消しました。")}; }
@@ -755,9 +750,11 @@ document.addEventListener("click", e => {
 /* たしかめの枠の外を押した時・Esc は「やめる」と同じ */
 $("askBg").addEventListener("click", e => { if(e.target === $("askBg") && !S.busy){ S.ask = null; render(); } });
 document.addEventListener("keydown", e => { if(e.key === "Escape" && S.ask && !S.busy){ S.ask = null; render(); } });
-document.addEventListener("input", e => { const d = e.target && e.target.dataset; if(d && d.vname){ (S.vn = S.vn || {})[d.vname] = e.target.value; return; } if(d && (d.mn || d.mc)){ S.minDirty = minChanged(); minSum(); coHint(); minBtn(); } });
+document.addEventListener("input", e => { const d = e.target && e.target.dataset; if(d && (d.mn || d.mc)){ S.minDirty = minChanged(); minSum(); coHint(); minBtn(); } });
 document.addEventListener("change", e => {
   const t = e.target;
+  if(t.dataset && t.dataset.von){ const id = t.dataset.von, on = t.checked, nm = (K.D.viewers[id] || {}).name || "";      /* 役員用：オン・オフ（押したら、すぐ保存） */
+    done(K.setViewOn(id, on).then(() => logIt("役員用の画面：" + nm + " さんを" + (on ? "オン" : "オフ") + "にしました")), nm + " さんを、" + (on ? "オンにしました。" : "オフにしました。もう見られません。")); return; }
   if(t.id === "fWho"){ S.fWho = t.value; } else if(t.id === "fMonth"){ S.fMonth = Number(t.value); }
   else if(t.id === "wWho"){ S.wWho = t.value; } else if(t.id === "wDate" || t.id === "wAmt"){ /* 下の言葉を出し直すだけ */ } else return;
   S.msg = ""; render();
@@ -765,6 +762,9 @@ document.addEventListener("change", e => {
 document.addEventListener("submit", e => {
   e.preventDefault();
   if(e.target.id === "loginForm"){ login(); }
+  else if(e.target.id === "viewForm"){ const nm = $("vName").value.trim(); if(!nm) return;
+    if(K.viewerList().some(v => v.name === nm)){ say("同じ名前が、もうあります。", true); render(); return; }
+    done(Promise.resolve(K.addViewer(nm)).then(() => { $("vName").value = ""; return logIt("役員用の画面：" + nm + " さんを一覧に足しました"); }), nm + " さんを足しました。見せる時は、オンにします。"); }
   else if(e.target.id === "addForm"){ addPerson(); }
   else if(e.target.id === "workForm"){ addWork(); }
   else if(e.target.id === "minForm"){ saveMin(); }
@@ -811,7 +811,7 @@ function login(){
       $("logout").hidden = false;
       if(!s.exists()){ $("loadText").textContent = "このログインは、事務所の名簿に入っていません。"; $("who").textContent = u.email || ""; return; }
       ADMIN = u.email || "事務所"; $("who").textContent = ADMIN;
-      if(!started){ started = true; K.watch(render, "all"); K.watchDevlock(render); K.watchViews(render); loadNp(); }
+      if(!started){ started = true; K.watch(render, "all"); K.watchDevlock(render); K.watchViewers(render); loadNp(); }
       render();
     }, () => { $("loadText").textContent = "たしかめられませんでした。電波を確かめて、開き直してください。"; });
   });

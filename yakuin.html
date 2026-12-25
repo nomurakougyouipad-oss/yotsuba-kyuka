@@ -60,8 +60,8 @@ body.app{padding-bottom:110px}
 .bar3 div{max-width:448px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .bar3 button{min-height:52px;border:0;border-radius:12px;background:var(--bg);font-size:17px;font-weight:700;cursor:pointer}
 .bar3 button[aria-pressed="true"]{background:var(--green);color:var(--green-ink)}
-.ib{display:inline-block}
-.num{font-size:54px;font-weight:700;letter-spacing:.12em;line-height:1.2;text-align:center;color:var(--green);font-variant-numeric:tabular-nums;padding-left:.12em}
+.vn{display:flex;flex-direction:column;gap:10px}
+.vn button{min-height:64px;border:0;border-radius:12px;background:var(--green);color:var(--green-ink);font-size:22px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body class="app">
@@ -72,7 +72,7 @@ body.app{padding-bottom:110px}
 
 <section id="scLoad" class="phone"><p class="hint" id="loadText">読みこんでいます…</p></section>
 
-<!-- 許可をたのむ前：LINE の中や、iPhone の Safari で開いている時（アイコンで開くと「別のスマホ」になり、もう一度許可がいるため、先にアイコンを作る） -->
+<!-- 名前を押す前：LINE の中や、iPhone の Safari で開いている時（アイコンで開くと「別のスマホ」になり、入れなくなるため、先にアイコンを作る） -->
 <section id="scOpen" class="phone" hidden>
   <div class="how" id="opLine" hidden>
     <b>LINE の外で開いてください</b>
@@ -90,18 +90,13 @@ body.app{padding-bottom:110px}
   </div>
 </section>
 
-<!-- 許可をたのむ／番号を出して待つ -->
+<!-- 名前を押す（事務所がオンにした人だけが出る） -->
 <section id="scAsk" class="phone" hidden>
-  <div class="how" id="askA" hidden>
-    <b>はじめに1回だけ、許可をもらいます</b>
+  <div class="how">
+    <b id="askT"></b>
     <p id="askNote" class="msg ng" hidden></p>
-    <button type="button" class="go" id="askGo">許可をたのむ</button>
-    <p class="hint">Android の人は、先にホーム画面にアイコンを作っておくと、次から開きやすくなります（右上の「︙」→「ホーム画面に追加」）。</p>
-  </div>
-  <div class="how" id="askB" hidden>
-    <b><span class="ib">事務所に、</span><span class="ib">この番号を言ってください</span></b>
-    <div class="num" id="askNo"></div>
-    <p>事務所が「許可する」を押すと、この画面が自動で変わります。</p>
+    <div class="vn" id="askL"></div>
+    <p class="hint" id="askH"></p>
   </div>
 </section>
 
@@ -135,12 +130,21 @@ body.app{padding-bottom:110px}
 
 <script>
 "use strict";
-/* 役員用の「見るだけ」の画面。データを書くのは「許可をたのむ」（viewreq）だけ。休みの記録・名簿・ポイントは、読むだけ（守りでも、書けないようにしてある） */
+/* 役員用の「見るだけ」の画面。データを書くのは「自分の名前を押した」（viewers の phone・viewuid）だけ。休みの記録・名簿・ポイントは、読むだけ（守りでも、書けないようにしてある） */
 const K = window.KY, $ = id => document.getElementById(id), fmt = K.fmt, esc = K.esc, Y = K.YEAR;
-const S = { t:"today", m:null, pick:null, view:null, asked:false, busy:false, note:"", conn:true };
+const S = { t:"today", m:null, pick:null, busy:false, linked:null, note:"", conn:true };
 const inY = ds => ds.slice(0, 4) === String(Y);
 function show(id){ ["scLoad","scOpen","scAsk","scMain"].forEach(x => { $(x).hidden = x !== id; }); $("bar").hidden = id !== "scMain"; }
 function loadText(t){ $("loadText").textContent = t; show("scLoad"); }
+
+/* 全員の記録を読む。オンの間だけ。守りが「このスマホは、だれか」を引けるように、先に viewuid を書く */
+let offRead = null, reading = false;
+function startRead(id){
+  if(reading) return; reading = true;
+  const go = () => { if(!reading) return; offRead = K.watchAll(render, () => { offRead = null; reading = false; setTimeout(render, 1500); }); };   /* オンのすぐあとに止められた時は、少し待って読み直す */
+  if(S.linked === id) go(); else K.linkView(id).then(() => { S.linked = id; go(); }, () => { reading = false; setTimeout(render, 3000); });
+}
+function stopRead(){ if(offRead) offRead(); offRead = null; reading = false; }
 
 /* その日に休む人（名簿の順）。[{name, half}] */
 function restsOn(ds, P){ return P.map(p => { const r = K.restOn(p.id, ds); return r ? {name:p.name, half:r.amt === K.RULE.half} : null; }).filter(Boolean); }
@@ -149,15 +153,21 @@ const redText = ds => K.D.hol[ds] ? "祝日（" + K.D.hol[ds] + "）" : "日曜�
 
 function render(){
   $("offline").hidden = S.conn;
-  const v = S.view;
-  if(!v) return;                                         /* 許可のようすが、まだ分からない */
-  if(!v.ok){
-    if(v.req){ $("askA").hidden = true; $("askB").hidden = false; $("askNo").textContent = v.req.no || ""; S.asked = true; show("scAsk"); return; }
-    if(S.asked){ S.asked = false; S.note = "許可されませんでした。事務所に聞いてください。"; }
+  if(!K.D.ready.viewers) return;                         /* 見られる人の一覧が、まだ届いていない */
+  const id = K.myView(), me = id && K.D.viewers[id];
+  if(!me || !me.on){
+    stopRead();
+    $("askNote").hidden = !S.note; $("askNote").textContent = S.note;
+    if(me){ $("askT").textContent = "今は、見られない設定です"; $("askL").innerHTML = ""; $("askH").textContent = "事務所で、" + me.name + " さんのスイッチをオンにすると、この画面が自動で変わります。"; show("scAsk"); return; }
     const w = K.openedIn();
     if(w !== "ok"){ $("opLine").hidden = w !== "line"; $("opIos").hidden = w !== "ios"; show("scOpen"); return; }
-    $("askA").hidden = false; $("askB").hidden = true; $("askGo").disabled = S.busy; $("askNote").hidden = !S.note; $("askNote").textContent = S.note; show("scAsk"); return;
+    const L = K.viewerList().filter(v => v.on && !v.phone);
+    $("askT").textContent = L.length ? "自分の名前を押してください" : "事務所で、オンにしてもらってください";
+    $("askL").innerHTML = L.map(v => '<button type="button" data-me="' + esc(v.id) + '"' + (S.busy ? " disabled" : "") + '>' + esc(v.name) + '</button>').join("");
+    $("askH").textContent = L.length ? "押すのは、最初の1回だけです。" : "事務所の「役員用」で名前をオンにすると、ここに名前が出ます。スマホをかえた時は、事務所で「スマホをはずす」を押してもらってください。";
+    show("scAsk"); return;
   }
+  startRead(id);
   if(!K.D.ready.people || !K.D.ready.hol || !K.D.ready.rec){ if($("scMain").hidden) loadText("読みこんでいます…"); return; }
   show("scMain");
   document.querySelectorAll("#bar [data-t]").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === S.t));
@@ -199,8 +209,8 @@ function renderNo(P){
 
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if(!b || b.disabled) return;
-  if(b.id === "askGo"){ S.busy = true; S.note = ""; render();
-    K.askView().then(() => { S.busy = false; }, () => { S.busy = false; S.note = "送れませんでした。電波を確かめて、もう一度押してください。"; render(); }); return; }
+  if(b.dataset.me){ const id = b.dataset.me; S.busy = true; S.note = ""; render();
+    K.claimView(id).then(() => { S.busy = false; render(); }, () => { S.busy = false; S.note = "できませんでした。電波を確かめて、もう一度押してください。何度もだめな時は、事務所に聞いてください。"; render(); }); return; }
   if(b.dataset.t){ S.t = b.dataset.t; render(); window.scrollTo(0, 0); return; }
   if(b.id === "navP" || b.id === "navN"){ S.m = Math.min(11, Math.max(0, S.m + (b.id === "navN" ? 1 : -1))); S.pick = null; render(); return; }
   if(b.dataset.d){ S.pick = b.dataset.d; render(); $("pickBox").scrollIntoView({block:"nearest"}); }
@@ -215,20 +225,14 @@ document.addEventListener("visibilitychange", () => { if(!document.hidden){ newD
 (function boot(){
   if(!K.hasConfig()){ loadText("このアプリは、まだ準備中です。"); return; }
   if(!K.init()){ loadText("読みこめませんでした。電波を確かめて、開き直してください。"); return; }
-  let conn = false, warm = false, reading = false;
+  let conn = false, warm = false;
   setTimeout(() => { warm = true; S.conn = conn; render(); }, 4000);
   K.watchConnected(on => { conn = on; S.conn = on || !warm; render(); });
-  /* 許可がある間だけ、全員の記録を読む。許可のすぐあとに止められた時は、少し待って読み直す */
-  const read = () => { if(reading) return; reading = true; K.watchAll(render, () => { reading = false; if(S.view && S.view.ok) setTimeout(() => { if(S.view && S.view.ok) read(); }, 1500); }); };
-  let late = null;
   K.auth.onAuthStateChanged(u => {
     if(!u){ K.auth.signInAnonymously().catch(() => loadText("読みこめませんでした。電波を確かめて、開き直してください。")); return; }
     if(boot.done) return; boot.done = true;
     K.watch(render);
-    K.watchMyView(v => { clearTimeout(late);
-      /* 許可された時は「番号が消える」「許可が付く」の順に届くことがある。番号だけ消えた時は、少し待ってから「許可されませんでした」を出す */
-      if(!v.ok && !v.req && S.asked){ late = setTimeout(() => { S.view = v; render(); }, 1500); return; }
-      S.view = v; if(v.ok){ S.asked = false; read(); } render(); }, () => loadText("たしかめられませんでした。電波を確かめて、開き直してください。"));
+    K.watchViewers(render, () => loadText("たしかめられませんでした。電波を確かめて、開き直してください。"));
   });
 })();
 </script>

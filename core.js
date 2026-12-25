@@ -39,7 +39,7 @@ const YEAR = Math.max(RULE.startYear, new Date().getFullYear());
 const stamp = ms => { if(!ms) return "…"; const d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 
 /* ================== データ（読みこんだもの） ================== */
-const D = { people:{}, hol:{}, holFromDb:false, minDays:{}, coDays:{}, rec:{}, devlock:{}, viewers:{}, viewreq:{}, ready:{} };
+const D = { people:{}, hol:{}, holFromDb:false, minDays:{}, coDays:{}, rec:{}, devlock:{}, viewers:{}, ready:{} };
 
 /* ================== 計算。のこり＝はじめ − 祝日 ＋ 日曜・祝日に出た − 使った ================== */
 const isHol = ds => !!D.hol[ds] && !isSun(ds);                       /* ポイントから引く祝日（日曜と重なる日はのぞく） */
@@ -215,28 +215,30 @@ function claimName(pid){
     ref.set({dev:deviceId(), uid, os:deviceOs(), at:TS()}).then(() => ({ok:true}), () => checkName(pid).then(x => x.free ? {ok:false, os:""} : x)));
 }
 
-/* ================== 役員用の画面（yakuin.html。見るだけ）の許可（2026-12-25） ==================
-   メールもパスワードも使わない。スマホが「許可をたのむ」を押す → 番号が出る → 事務所の画面で、同じ番号を見て「許可する」。
-   置き場：viewreq/{uid}＝たのんでいるスマホ {no, os, at}／viewers/{uid}＝許可したスマホ {name, os, at}。
-   許可したスマホは、全員の記録を「読む」だけできる（書くことは、守りで止めてある）。許可をやめると、その場で読めなくなる */
-const viewNo = () => { let n = Math.floor(Math.random() * 9000); try{ const a = new Uint32Array(1); crypto.getRandomValues(a); n = a[0] % 9000; }catch(e){} return String(1000 + n); };
-function askView(){ return db.ref("viewreq/" + myUid()).set({no:viewNo(), os:deviceOs(), at:TS()}); }
-/* 自分（このスマホ）の許可のようすを見つづける。cb({ok, req})。ok＝許可ずみ、req＝たのんでいるとちゅう（番号） */
-function watchMyView(cb, onErr){
-  const uid = myUid(), st = {ok:null, req:null, q:false}, go = () => { if(st.ok !== null && st.q) cb({ok:st.ok, req:st.req}); };
-  db.ref("viewers/" + uid).on("value", v => { st.ok = v.exists(); go(); }, onErr);
-  db.ref("viewreq/" + uid).on("value", v => { st.req = v.val(); st.q = true; go(); }, onErr);
+/* ================== 役員用の画面（yakuin.html。見るだけ）を見られる人（2026-12-25） ==================
+   k さん「ほかのアプリの通知の設定みたいに、事務所側でオン・オフのスイッチでいい」→ 名前ごとのスイッチ。
+   事務所が名前をオンにする → その人が自分のスマホで名前を押す → そのスマホで、全員の休みが見られる（読むだけ）。
+   置き場：viewers/{id}＝{name, on, phone:{uid, os, at}}。phone は、はじめに名前を押したスマホ（1人1台。かえる時は、事務所がはずす）
+           viewuid/{uid}＝id（守りが「このスマホは、だれか」を引くための物）
+   オフにすると、その場で見られなくなる。もう一度オンにすると、同じスマホでそのまま見られる */
+function watchViewers(cb, onErr){ db.ref("viewers").on("value", v => { D.viewers = v.val() || {}; D.ready.viewers = true; cb(); }, onErr || (() => {})); }
+const myView = () => Object.keys(D.viewers).find(id => ((D.viewers[id] || {}).phone || {}).uid === myUid()) || null;
+/* 名前を押した時。先に押したスマホがあれば、守りが止める */
+function claimView(id){ return db.ref("viewers/" + id + "/phone").set({uid:myUid(), os:deviceOs(), at:TS()}); }
+function linkView(id){ return db.ref("viewuid/" + myUid()).set(id); }
+/* 全員の記録を読む（オンの人のスマホだけ）。止められたら onDenied。返すもの＝読むのをやめる時に呼ぶ */
+function watchAll(cb, onDenied){
+  const r = db.ref("rec/" + YEAR); let on = true;                                    /* やめたあとに届いた物は、使わない */
+  r.on("value", v => { if(!on) return; D.rec = v.val() || {}; D.ready.rec = true; cb(); },
+                () => { if(!on) return; on = false; D.rec = {}; D.ready.rec = false; if(onDenied) onDenied(); });
+  return () => { on = false; r.off(); D.rec = {}; D.ready.rec = false; };
 }
-/* 全員の記録を読む（許可したスマホだけ）。止められたら onDenied */
-function watchAll(cb, onDenied){ db.ref("rec/" + YEAR).on("value", v => { D.rec = v.val() || {}; D.ready.rec = true; cb(); }, () => { D.rec = {}; D.ready.rec = false; if(onDenied) onDenied(); }); }
 /* ここから事務所用 */
-function watchViews(cb){
-  db.ref("viewers").on("value", v => { D.viewers = v.val() || {}; cb(); }, () => {});
-  db.ref("viewreq").on("value", v => { D.viewreq = v.val() || {}; cb(); }, () => {});
-}
-function allowView(uid, name){ const q = (D.viewreq || {})[uid] || {}, up = {}; up["viewers/" + uid] = {name, os:q.os || "", at:TS()}; up["viewreq/" + uid] = null; return db.ref().update(up); }
-function refuseView(uid){ return db.ref("viewreq/" + uid).remove(); }
-function stopView(uid){ return db.ref("viewers/" + uid).remove(); }
+const viewerList = () => Object.keys(D.viewers).map(id => Object.assign({id}, D.viewers[id])).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+function setViewOn(id, on){ return db.ref("viewers/" + id + "/on").set(on); }
+function addViewer(name){ return db.ref("viewers").push({name, on:false, sort:Date.now()}); }
+function dropViewPhone(id){ return db.ref("viewers/" + id + "/phone").remove(); }
+function delViewer(id){ return db.ref("viewers/" + id).remove(); }
 
 /* ---------- 新しい版が出ていたら、自動で読みこみ直す ----------
    スマホやパソコンは、前に読んだ画面を10分ほど覚えている。直したものがすぐ出るように、「今の版」を毎回聞きに行く。
@@ -414,7 +416,7 @@ function nippoCands(){
   return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, openedIn, askView, watchMyView, watchAll, watchViews, allowView, refuseView, stopView, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, ykDayOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, openedIn, watchViewers, myView, claimView, linkView, watchAll, viewerList, setViewOn, addViewer, dropViewPhone, delViewer, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, ykDayOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,
