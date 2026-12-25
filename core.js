@@ -418,6 +418,10 @@ function nippoCands(){
 
 /* 2回続けて押した時に大きくなるのを止める（style.css の touch-action だけでは止まらない iPhone のため） */
 document.addEventListener("dblclick", e => { if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) e.preventDefault(); }, {passive:false});
+/* 指2本で大きくするのも止める（スマホの画面だけ。事務所の画面＝body.pc は、そのまま） */
+const isPc = () => !!(document.body && document.body.classList.contains("pc"));
+["gesturestart","gesturechange"].forEach(n => document.addEventListener(n, e => { if(!isPc()) e.preventDefault(); }, {passive:false}));
+document.addEventListener("touchmove", e => { if(e.touches && e.touches.length > 1 && e.cancelable && !isPc()) e.preventDefault(); }, {passive:false});
 
 window.KY = { APP_V, checkUpdate, openedIn, watchViewers, myView, claimView, linkView, watchAll, viewerList, setViewOn, addViewer, dropViewPhone, delViewer, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, ykDayOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,

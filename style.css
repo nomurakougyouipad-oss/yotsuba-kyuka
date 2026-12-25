@@ -11,8 +11,11 @@
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.65;padding:20px 16px 60px}
 button,select,input{font:inherit;color:inherit}
 /* 続けて2回押しても、画面が大きくならないようにする（2026-12-25 k さん「タップがダブったら大きくなって使いにくい」）。
-   指2本で広げるのは、字を大きく見たい人のために、のこしてある。ボタンやカレンダーを続けて押した時に、字が青くえらばれるのも止める */
+   スマホの画面（従業員・役員）は、指2本で広げるのも止めて、大きさを固定する（同じ日「ピンチアウトもいらない」）。
+   事務所の画面は、スマホで開くと表が小さいので、指2本で広げるのだけは、のこしてある。
+   ボタンやカレンダーを続けて押した時に、字が青くえらばれるのも止める */
 *{touch-action:manipulation}
+html:not(.pcdoc),body.app:not(.pc),body.app:not(.pc) *{touch-action:pan-x pan-y}
 button,label,.grid,.bar3,.names{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{-webkit-tap-highlight-color:transparent}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--green);outline-offset:2px}
