@@ -11,13 +11,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225d">
+<link rel="stylesheet" href="style.css?v=20261225e">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js?v=20261225d"></script>
-<script src="core.js?v=20261225d"></script>
+<script src="config.js?v=20261225e"></script>
+<script src="core.js?v=20261225e"></script>
 </head>
 <body class="app pc">
 <div class="wrap">
@@ -106,7 +106,7 @@
 
   <!-- 有給（事務所だけが見る。スマホには出さない。2026-12-25 k さん） -->
   <div id="pYk" hidden>
-    <p class="hint" style="margin-top:0">この画面は、事務所だけが見られます。スマホには、有給のことは出ません。</p>
+    <p class="hint" style="margin-top:0">この画面は、事務所だけが見られます。スマホには、有給の日数やのこりは出ません（有給になる日を送る時に、「有給で休む申し込みになります」と1行だけ出ます）。</p>
     <p class="yksum" id="ykSum"></p>
     <div class="tw stick"><table class="lt ykl"><thead><tr><th>名前</th><th>付与した日数<small>スマホに出る分</small></th><th>有給の日数<small>勤続年数で決まる</small></th><th></th><th>ちがい</th><th>使った有給</th><th>有給ののこり</th><th>有給になった日</th></tr></thead><tbody id="ykBody"></tbody></table></div>
     <p class="hint" id="ykNote"></p>
@@ -314,17 +314,17 @@ function renderYk(P){
     if(pd == null) cnt.none++; else if(gr != null && gr > pd) cnt.less++; else if(gr != null && gr < pd) cnt.more++;
     if(S.edit === p.id && S.tab === "yk") return '<tr><td><b>' + esc(p.name) + '</b></td><td><input type="number" id="yGrant" step="0.5" min="0" max="40" value="' + (gr == null ? "" : gr) + '" aria-label="付与する日数"></td>' +
       '<td><input type="number" id="yYk" step="0.5" min="0" max="40" value="' + (pd == null ? "" : pd) + '" aria-label="有給の日数"></td>' +
-      '<td colspan="5"><div class="acts" style="justify-content:flex-start"><button type="button" class="sm pri" id="ySave"' + (S.busy ? " disabled" : "") + '>保存</button><button type="button" class="sm" id="eStop">やめる</button></div></td></tr>';
+      '<td colspan="5"><div class="acts" style="justify-content:flex-start"><label class="ykd">もらった日 <input type="date" id="yDay" min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + K.ykDayOf(p.id) + '"></label><button type="button" class="sm pri" id="ySave"' + (S.busy ? " disabled" : "") + '>保存</button><button type="button" class="sm" id="eStop">やめる</button></div></td></tr>';
     const diff = pd == null || gr == null ? "" : gr > pd ? '会社が足した <b>' + fmt(gr - pd) + '日</b>' + (so && so.ex ? '<small class="n">うち ' + fmt(so.ex) + '日 使った</small>' : "") : gr < pd ? '<span class="more">スマホに出ていない <b>' + fmt(pd - gr) + '日</b></span>' : "同じ";
     const ds = so ? so.list.filter(i => i.pd > 0) : [];
-    return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + (gr == null ? '<span class="tag">未入力</span>' : fmt(gr) + "日") + '</td><td>' + (pd == null ? '<span class="tag">未入力</span>' : fmt(pd) + "日") + '</td>' +
+    return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + (gr == null ? '<span class="tag">未入力</span>' : fmt(gr) + "日") + '</td><td>' + (pd == null ? '<span class="tag">未入力</span>' : fmt(pd) + "日") + (K.ykDayOf(p.id) === Y + "-01-01" ? "" : '<small class="n">' + dl(K.ykDayOf(p.id)).replace(/（.*/, "") + 'から</small>') + '</td>' +
       '<td><button type="button" class="sm" data-edit="' + esc(p.id) + '">直す</button></td><td>' + diff + '</td>' +
       '<td>' + (so ? fmt(so.pd) + "日" : "−") + (f5 > 0 ? '<small title="有給が10日以上ある人は、年に最低5日は、有給で休む決まりです">必ず使う あと' + fmt(f5) + '日</small>' : "") + '</td>' +
       '<td class="b">' + (so && so.pdLeft != null ? fmt(so.pdLeft) + "日" : "−") + '</td>' +
       '<td class="dates">' + (ds.length ? ds.map(i => '<span>' + (K.dt(i.d).getMonth() + 1) + "/" + K.dt(i.d).getDate() + (i.pd < 1 ? "半" : "") + '</span>').join("、") : "−") + '</td></tr>'; }).join("")
     : '<tr><td colspan="8" class="z">まだ、メンバーが入っていません。</td></tr>';
   $("ykSum").textContent = P.length + "名のうち：有給が付与より少ない人 " + cnt.less + "名 ／ 有給が付与より多い人 " + cnt.more + "名" + (cnt.none ? " ／ 有給の日数が未入力 " + cnt.none + "名" : "");
-  $("ykNote").textContent = "「付与した日数」は、スマホのポイントに入っている日数です。ふつうは全員 " + K.GRANT + "日。足りない人・変えたい人は「直す」で、日数を入れます（すぐスマホのポイントが変わります）。「有給の日数」は、勤続年数で決まる本当の日数で、スマホには出ません。" +
+  $("ykNote").textContent = "「付与した日数」は、スマホのポイントに入っている日数です。ふつうは全員 " + K.GRANT + "日。足りない人・変えたい人は「直す」で、日数を入れます（すぐスマホのポイントが変わります）。「有給の日数」は、勤続年数で決まる本当の日数で、スマホには出ません。「もらった日」は、ふつう1月1日です。年のとちゅうでもらう人だけ「直す」で変えます（その日より前の休みは、有給に数えません）。" +
     (K.minAll() ? "休みは、月ごとに「会社の休み」→「有給」→「会社が足した休み」の順に、自動で分けます。" : "「祝日・出勤日数」で12か月ぶんの最低出勤日数を入れると、どの日が有給かを自動で分けます。") +
     "有給が付与より多い人の、スマホに出ていない分も、その人の有給です。使いたいと言われたら、付与した日数をふやしてください。";
 }
@@ -503,12 +503,14 @@ function savePerson(pid){
 /* 「有給」の画面の「直す」：付与する日数（スマホのポイントが変わる）と、有給の日数（事務所だけ） */
 function saveYk(pid){
   const p = K.D.people[pid]; if(!p) return;
-  const gr = num($("yGrant").value), yk = num($("yYk").value), g0 = K.grantOf(pid), y0 = K.paidOf(pid), t = v => v == null ? "未入力" : fmt(v) + "日";
+  const gr = num($("yGrant").value), yk = num($("yYk").value), day = $("yDay").value || Y + "-01-01", g0 = K.grantOf(pid), y0 = K.paidOf(pid), d0 = K.ykDayOf(pid), t = v => v == null ? "未入力" : fmt(v) + "日";
   if(DAY_NG(gr) || DAY_NG(yk)){ say(DAY_MSG, true); render(); return; }
-  if(gr === g0 && yk === y0){ S.edit = null; S.msg = ""; render(); return; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || day.slice(0, 4) !== String(Y)){ say("もらった日は、" + Y + "年の日付を入れてください。", true); render(); return; }
+  if(gr === g0 && yk === y0 && day === d0){ S.edit = null; S.msg = ""; render(); return; }
   const up = {}; if(gr !== g0) up["people/" + pid + "/start/" + Y] = gr == null ? null : K.baseOf() + gr; if(yk !== y0) up["people/" + pid + "/yk/" + Y] = yk;
+  if(day !== d0) up["people/" + pid + "/ykd/" + Y] = day === Y + "-01-01" ? null : day;
   S.edit = null;
-  done(K.db.ref().update(up).then(() => logIt(p.name + " さんの日数を直しました（付与 " + t(g0) + " → " + t(gr) + "、有給 " + t(y0) + " → " + t(yk) + "）")), p.name + " さんの日数を直しました。");
+  done(K.db.ref().update(up).then(() => logIt(p.name + " さんの日数を直しました（付与 " + t(g0) + " → " + t(gr) + "、有給 " + t(y0) + " → " + t(yk) + (day !== d0 ? "、もらった日 " + d0 + " → " + day : "") + "）")), p.name + " さんの日数を直しました。");
 }
 
 /* ================== まとめて入れる（Excel の表から、はりつける） ================== */
@@ -668,9 +670,9 @@ function toExcel(){
   add("記録", [["日付","曜日","名前","内容","ポイント","送った日と時間","送った人","今のようす","取り消した日と時間","取り消した人"].concat(yk ? ["うち有給（日）"] : [])].concat(logRows().map(r =>
     [r.d, K.WD[K.dt(r.d).getDay()], nameOf(r.pid), (r.k === "work" ? K.redName(r.d) + "に出た " : "休み ") + hd(r.amt), r.x ? 0 : (r.k === "work" ? r.amt : -r.amt), K.stamp(r.at), r.by || "", r.x ? "取り消し" : "有効", r.x ? K.stamp(r.x.at) : "", r.x ? (r.x.by || "") : ""].concat(yk ? [ykOf(r).pd] : []))));
   /* 有給の帳面：一人ずつ、有給の日数・とった日・とった日数・のこり。人や月でしぼっていても、1年ぶんを出す（帳面は1年で見る物なので）。
-     「もらった日（基準日）」は、アプリでは分からないので、空けてある。事務所で書き入れる */
+     「もらった日（基準日）」は、ふつう1月1日。年のとちゅうでもらう人は「有給」の画面で入れた日。有給がまだない人は、空ける */
   if(yk) add("有給の帳面", [["名前","もらった日（基準日）","有給の日数","とった日数","のこり","必ず使う有給（年5日）あと","とった日（半日は「半」）"]].concat(P.map(p => { const so = soOf(p.id);
-    return [p.name, "", so.paid, so.pd, so.pdLeft, K.five(so), so.list.filter(i => i.pd > 0).map(i => dl(i.d) + (i.pd < 1 ? "半" : "")).join("、")]; })));
+    return [p.name, so.paid ? K.ykDayOf(p.id).split("-").map(Number).join("/") : "", so.paid, so.pd, so.pdLeft, K.five(so), so.list.filter(i => i.pd > 0).map(i => dl(i.d) + (i.pd < 1 ? "半" : "")).join("、")]; })));
   const wname = who ? nameOf(who) : "";
   XLSX.writeFile(wb, "休みポイント_" + Y + "年" + (who ? "_" + wname.replace(/[\\/:*?"<>|]/g, "_") : "") + (mon ? "_" + mon + "月" : "") + ".xlsx");
   say("Excelを出しました。" + (who ? "「" + wname + "」さんの分だけが入っています。" : "全員の分が入っています。") +

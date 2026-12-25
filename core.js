@@ -251,6 +251,9 @@ function setCal(minObj, coObj){ const up = {}; up["minDays/" + YEAR] = minObj &&
    12か月ぶんの最低出勤日数がそろっていない年は、振り分けない（null を返す。画面は、振り分けなしの形のまま）
    日付の古い順なので、前の日の休みをあとから足したり、「出た」を取り消したり、最低出勤日数を変えたりすると、
    「有給」の印がつく日が入れかわることがある。その時は、やる前に画面で見せる（paidUp で、有給に変わる日を出す） */
+/* 有給をもらう日（基準日）。よつばは、毎年1月1日。年のとちゅうでもらう人だけ、事務所が日付を入れる（people/{人}/ykd/{年}＝"2027-04-01"）。
+   もらう日より前の休みは、有給に数えない */
+const ykDayOf = pid => { const p = D.people[pid], v = p && p.ykd && p.ykd[YEAR]; return /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? v : YEAR + "-01-01"; };
 const paidOf = pid => { const p = D.people[pid], v = p && p.yk && p.yk[YEAR]; return typeof v === "number" ? v : null; };
 /* 付与した日数（2026-12-25 k さん）：スマホのポイントに入れてある日数。ふつうは全員 15。事務所が、人ごとに変えられる。
      はじめ ＝ 祝日 ＋ 会社の休み（1年） ＋ 付与した日数（例：16 ＋ 42 ＋ 15 ＝ 73）。データに入れてあるのは「はじめ」だけなので、ここで引いて出す。
@@ -272,7 +275,7 @@ function sortRests(pid, extra, opt){
   const evs = recsOf(pid).filter(r => live(r) && r.id !== omit).map(r => ({id:r.id, d:r.d, k:r.k, amt:r.amt, at:r.at || 0}))
     .concat((extra || []).map(x => ({id:null, d:x.d, k:"rest", amt:x.amt, at:Infinity})))
     .sort((a, b) => a.d.localeCompare(b.d) || a.at - b.at);
-  const paid = paidOf(pid), by = {}, list = [], byM = Array.from({length:12}, () => ({co:0, pd:0, ex:0, ov:0}));
+  const ykDay = ykDayOf(pid), paid = paidOf(pid), by = {}, list = [], byM = Array.from({length:12}, () => ({co:0, pd:0, ex:0, ov:0}));
   const gr = grantOf(pid), exAll = paid == null || gr == null ? 0 : Math.max(0, gr - paid);
   let bank = 0, pdLeft = paid, exLeft = exAll, co = 0, pd = 0, ex = 0, ov = 0;
   const wkM = Array(12).fill(0), restM = Array.from({length:12}, () => []);          /* 月ごとの、日曜・祝日に出た分と、休み */
@@ -282,7 +285,7 @@ function sortRests(pid, extra, opt){
     const rs = restM[m0]; if(!rs.length) continue;
     rs.filter(e => isCo(e.d, cot)).concat(rs.filter(e => !isCo(e.d, cot))).forEach(e => {   /* 会社カレンダーの休みの日の分が先。あとは日付の古い順 */
       const c = Math.min(bank, e.amt); bank -= c; let rem = e.amt - c;
-      const p = pdLeft == null ? rem : Math.min(pdLeft, rem); if(pdLeft != null) pdLeft -= p; rem -= p;
+      const p = e.d < ykDay ? 0 : pdLeft == null ? rem : Math.min(pdLeft, rem); if(pdLeft != null) pdLeft -= p; rem -= p;
       const x = Math.min(exLeft, rem); exLeft -= x; rem -= x;
       const it = {id:e.id, d:e.d, amt:e.amt, co:c, pd:p, ex:x, ov:rem}; list.push(it); if(e.id) by[e.id] = it;
       co += c; pd += p; ex += x; ov += rem; byM[m0].co += c; byM[m0].pd += p; byM[m0].ex += x; byM[m0].ov += rem;
@@ -373,7 +376,7 @@ function nippoCands(){
   return {todo: todo.sort(srt), done: done.sort(srt), skipped: skipped.sort(srt), lost: Object.keys(lost).map(k => lost[k]).sort((a, b) => a.d.localeCompare(b.d))};
 }
 
-window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
+window.KY = { APP_V, checkUpdate, NP, loadNippo, nippoCands, skipWork, unskipWork, skipOn, minOf, workableIn, setMinDays, mKey, coList, isCo, setCal, paidOf, minAll, quotaOf, quotaYear, sortRests, paidUp, five, GRANT, baseOf, grantOf, ykDayOf, RULE, WD, YEAR, D, pad, ymd, dt, isSun, dl, dlong, fmt, esc, hd, today, stamp,
   isHol, isRed, redName, holN, holIn, canPick, valid, live, recsOf, startOf, usedOf, backOf, remainOf, splitOf, workDays, restOn, workOn, peopleList, sumIn,
   OFFICE, byOffice,
   hasConfig, init, watch, watchRec, watchDevlock, watchConnected, TS, sendRest, sendWork, cancelRec, nextKey,

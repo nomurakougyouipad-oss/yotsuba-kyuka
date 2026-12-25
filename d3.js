@@ -1,0 +1,1 @@
+(async function(){ const w=ms=>new Promise(r=>setTimeout(r,ms||80)),q=s=>document.querySelector(s); await w(200); q("#email").value="jimu@example.com"; q("#pw").value="ok"; q("#loginForm").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); await w(500);q('[data-tab="member"]').click(); await w(200); document.getElementById("T").remove(); })();

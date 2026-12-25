@@ -289,3 +289,5 @@ body.pc #msg.ng:not([hidden]){border-color:var(--no)}
 .ykp{margin:0;padding:10px 12px;border-radius:10px;border:2px solid var(--green);background:var(--card);font-size:16px;line-height:1.6}
 .ykp b{font-size:17px}
 .ykp span{display:inline-block}
+.ykl .ykd{display:inline-flex;align-items:center;gap:6px;font-size:14px;margin-right:6px}
+.ykl .ykd input{width:150px}
