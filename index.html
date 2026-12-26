@@ -11,12 +11,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225l">
+<link rel="stylesheet" href="style.css?v=20261226a">
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-<script src="config.js?v=20261225l"></script>
-<script src="core.js?v=20261225l"></script>
+<script src="config.js?v=20261226a"></script>
+<script src="core.js?v=20261226a"></script>
 </head>
 <body class="app">
 <div class="wrap">
@@ -62,13 +62,13 @@
   </div>
 </section>
 
-<!-- ほかのスマホで使っている名前をえらんだ時 -->
+<!-- もう登録されている名前で開いた時（同じスマホでも、LINE・Safari・アイコンは別の物に見える）。文は stopAt() が入れる -->
 <section id="scStop" class="phone" hidden>
   <div class="stop">
-    <b>この名前は、ほかのスマホで使っています</b>
+    <b id="stopHead"></b>
     <p id="stopText"></p>
-    <p class="hint">いつものスマホでも、ホーム画面のアイコン以外（LINE や Safari）から開くと、ここが出ることがあります。アイコンから開いてください。</p>
-    <p class="hint">スマホを変えたとき、アプリ（アイコン）を消して入れ直したときは、事務所に言ってください。事務所が登録をはずすと、また使えます。</p>
+    <p id="stopDo"></p>
+    <p class="hint">ほかの人の名前を押した時は、下の「名前を選びなおす」を押してください。</p>
   </div>
   <button type="button" class="sm" id="rePick" style="width:100%;min-height:48px">名前を選びなおす</button>
 </section>
@@ -140,6 +140,15 @@ function toNames(){
   if(w !== "ok") S.ask = null;
   renderNames(); show(w === "ok" ? "scName" : "scOpen");
 }
+/* もう登録されていて、ここからは入れない時の案内。アイコンから開いている人に「アイコンから開いて」とは言わない（12/26 に入れない人が出た）。
+   アイコン（Android と PC は、ふつうのブラウザも）→ 事務所にはずしてもらう／LINE・Safari → 先にアイコンから開いてみる */
+function stopAt(who, os){
+  const here = K.openedIn() === "ok";
+  $("stopHead").textContent = here ? "この名前は、もう登録されています" : "アイコンから開いてください";
+  $("stopText").textContent = here ? who + "は、べつの所" + (os ? "（" + os + "）" : "") + "で登録されています。" : who + "は、もう登録されています" + (os ? "（" + os + "）" : "") + "。ここからは入れません。";
+  $("stopDo").textContent = here ? "事務所に「スマホの登録をはずして」と言ってください。はずれたら、ここでもう一度、名前を押します。休みの記録は消えません。"
+                                 : "アイコンから開いても入れない時は、事務所に言ってください。";
+}
 /* pick が true ＝ 名前をえらんで「はい」を押した時（だれも登録していなければ、このスマホを登録する）。
    pick が false ＝ 覚えている名前をたしかめるだけ（登録がはずれていたら、勝手に登録し直さず、名前をえらぶ画面に戻る） */
 function useName(pid, pick){
@@ -159,7 +168,7 @@ function useName(pid, pick){
     }
     else {
       K.store("kyuka.me", null); ME = null;
-      $("stopText").textContent = (p.name || "この名前") + " さんの休みポイントは、いつものスマホ" + (r.os ? "（" + r.os + "）" : "") + "から開いてください。";
+      stopAt((p.name || "この名前") + (p.name ? " さん" : ""), r.os);
       show("scStop");
     }
   }, () => { S.checking = false; loadText("たしかめられませんでした。電波を確かめて、開き直してください。"); });
